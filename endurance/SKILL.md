@@ -12,13 +12,13 @@ The goal is not to build faster by skipping steps. The goal is **several feature
 ## The rules
 
 1. **The user decides; endurance routes.** Every decision a stage raises — from a worker or from a conversation — goes to the user through AskUserQuestion, labelled with the feature's slug. Endurance never answers a worker's question itself, and never takes a "(Recommended)" option on the user's behalf except the pipeline hand-offs `feature` already takes automatically.
-2. **Delegate the long work, keep the conversations.** `build`, fixing findings (from `review`, `verify` or `land`), `verify`, a bug fix's steps 2–5 and syncs with the base run in background workers. `scope`, `architect`, `review` (which spawns its own fresh reviewer) and its choices, a fix's report capture, `ship` and `land` run in this session, with the user, against the feature's worktree as the **working root** (`../feature/worktrees.md` → *The working root*) — never against the main worktree.
+2. **Delegate the long work, keep the conversations.** `build`, fixing findings (from `review`, `verify` or `land`), `verify`, a bug fix's steps 2–5 and syncs with the base run in background workers. `grill`, `architect`, `review` (which spawns its own fresh reviewer) and its choices, a fix's report capture, `pr` and `land` run in this session, with the user, against the feature's worktree as the **working root** (`../feature/worktrees.md` → *The working root*) — never against the main worktree.
 3. **One agent per worktree.** Never two workers on one feature, never a stage run here in a worktree where a worker is running (the `.endurance-worker` marker).
-4. **State on disk, always.** The board is rebuilt from git, the context/ files and the shared state (`wt.py`), never from memory of this conversation. This session can be closed at any time; `/endurance` rebuilds everything.
-5. **Nothing outward-facing without approval.** Pushing, PRs, comments, merges, deleting branches or worktrees: only through `ship` and `land`, with their approvals. Workers never push.
+4. **State on disk, always.** The board is rebuilt from git, the specs/ and context/ files and the shared state (`wt.py`), never from memory of this conversation. This session can be closed at any time; `/endurance` rebuilds everything.
+5. **Nothing outward-facing without approval.** Pushing, PRs, comments, merges, deleting branches or worktrees: only through `pr` and `land`, with their approvals. Workers never push.
 6. **Conflicts are decisions.** When two features collide, endurance reports it with the evidence and asks — sequence them, stack one on the other, merge the plans, or re-scope.
 7. **Finish before starting.** Work in progress is limited (default **3** features in flight, or the `WIP limit` in CLAUDE.md's `## Worktrees`). Above the limit, recommend finishing one before starting another — every feature that lingers accumulates conflicts with the others.
-8. **Faster, never looser.** Speed comes from smaller features, less waiting, less rework and faster tooling — never from skipping `review`, `verify`, a test, or the gate in `ship`. Every flow change is judged on lead time **and** the quality counters together.
+8. **Faster, never looser.** Speed comes from smaller features, less waiting, less rework and faster tooling — never from skipping `review`, `verify`, a test, or the gate in `pr`. Every flow change is judged on lead time **and** the quality counters together.
 9. **Someone else's branch is read-only.** A feature whose commits are by another person (the board's *owner*) is shown, checked for conflicts and messaged — never worked on, synced or delegated to a worker without that person.
 
 ## The tooling
@@ -57,16 +57,16 @@ Also flag worktrees without a feature branch, branches without a worktree, and m
 Three levels, cheapest first:
 
 - **Plans** — as soon as `architect` writes a plan, run `wt.py overlap`: it compares the files each plan *intends* to touch (its *Code context* and steps) with the other features' plans and changes. An overlap found here costs a conversation, not a rework: propose an order, a stack (step 6), or merging the two plans.
-- **Branches** — `wt.py overlap` also reports files changed on both branches, both editing `architecture.md`, and the same new ADR number.
+- **Branches** — `wt.py overlap` also reports files changed on both branches, both editing `specs/03-architecture.md`, and the same new ADR or use case number.
 - **Integration** — before each merge, and whenever two active branches share files, run `wt.py integrate --test "<test command>"` (with the database and ports of an unused slot, per the recipe): it merges every active branch into a scratch worktree on top of the base and runs the tests. It catches the conflicts git doesn't flag — a function renamed on one branch and still called on another. A failure is reported to the features involved (message + the board), and fixing it is a decision.
 
-Also check **boundaries** (both touch the same module or external service in `architecture.md`) and **decisions** (ADRs about the same subject on two branches) by reading the plans. Report each risk with evidence and a recommendation; real collisions are decisions (rule 6).
+Also check **boundaries** (both touch the same module or external service in `specs/03-architecture.md`) and **decisions** (ADRs about the same subject on two branches) by reading the plans. Report each risk with evidence and a recommendation; real collisions are decisions (rule 6).
 
 ### 3. Decide what moves next
 
 - **Waiting on the user** → the decision queue (step 5).
 - **At a delegated stage** with no worker → launch one (step 4).
-- **At a conversational stage** → run it with the user in this session, with the feature's worktree as working root, one feature at a time; for a long `scope` or `architect`, offer a dedicated session: `cd <path> && claude "/feature <slug>"`.
+- **At a conversational stage** → run it with the user in this session, with the feature's worktree as working root, one feature at a time; for a long `grill` or `architect`, offer a dedicated session: `cd <path> && claude "/feature <slug>"`.
 - **`review`** → from this session, passing the worktree to the reviewer (per `review`); the findings picked for fixing go to a worker.
 - **A new bug** → capture the report with the user (`fix` step 1), `wt.py create <slug> --fix`, write the fix record at once, delegate steps 2–5.
 - **Can't-be-isolated resources** (the recipe's list) → never two stages using them at once.
@@ -86,7 +86,7 @@ Launch each worker with the Agent tool (`general-purpose`, in the background —
 - Commit policy: commit after each verified step
 - Isolation: ports <app> / <db> from the plan header; env file and database per the Worktrees recipe
 - Other features in flight: <slug — one line on what it changes, from its plan>, …
-- Language for context/ files: <the user's language>
+- Language for specs/ and context/ files: <the user's language>
 ```
 
 Log the start: `wt.py event <slug> <stage> start`. When a worker reports:
@@ -111,7 +111,7 @@ Ask with AskUserQuestion — one decision per call, header = the slug (or "order
 
 When feature B needs feature A (a plan cites it, or the project brief orders them):
 
-- **Stack** instead of waiting: create B from A's branch (`wt.py create <b> --from feat/<a>`), note `**Depends on:** feat/<a>` in B's plan header. `ship` opens B's PR against `feat/<a>`, so its diff shows only B.
+- **Stack** instead of waiting: create B from A's branch (`wt.py create <b> --from feat/<a>`), note `**Depends on:** feat/<a>` in B's plan header. `pr` opens B's PR against `feat/<a>`, so its diff shows only B.
 - **When A merges**: rebase B onto the base, dropping A's commits (`git -C <B> rebase --onto origin/<base> <A's last commit B was built on> feat/<b>`), retarget B's PR (`gh pr edit <n> --base <base>`, with approval), and let the staleness rule re-check B.
 - Never merge B before A.
 
@@ -147,7 +147,7 @@ While features wait on CI, reviewers or the user, keep watching without being as
 
 | Where the time goes | Typical changes |
 |---|---|
-| **Waiting on the user** (scope, decisions, manual checks) | fewer, better questions in `scope` so fewer surface later; batching decisions (step 5); notifications (step 8); a checklist ready before the app is up |
+| **Waiting on the user** (scope, decisions, manual checks) | fewer, better questions in `grill` so fewer surface later; batching decisions (step 5); notifications (step 8); a checklist ready before the app is up |
 | **Build** is long | smaller features (split the plan into shippable slices); a faster local test loop — run only the tests near the change during a step, the full suite at the end; test-suite speed (profile the slowest tests; parallelize) |
 | **Rework** (review rounds, verify failures) | the recurring findings as lessons escalated to lint rules or tests; clearer acceptance criteria in `architect`; verify's scenarios run earlier, during build |
 | **CI** is long | caching dependencies and builds, parallel jobs, running only affected tests on PRs (full suite on the base), failing fast (lint and typecheck first) |
@@ -158,14 +158,14 @@ Each change the user picks becomes a normal piece of work — a `/spike` if its 
 
 ### 10. Retro after each merge
 
-When `land` closes a feature out, read its *Timeline* and the review/verify history, and draft a short retro with the user: what took the longest and why, what was reworked and why, what went well. A cause that could slow another feature (a missing test fixture, an unclear convention, a flaky CI job) becomes a **process lesson** in `context/project/lessons.md` (`L-NNN`, stated as an instruction, *Seen:* `retro YYYY-MM-DD <slug>`), picked by the user — the same way `review` turns code mistakes into lessons.
+When `land` closes a feature out, read its *Timeline* and the review/verify history, and draft a short retro with the user: what took the longest and why, what was reworked and why, what went well. A cause that could slow another feature (a missing test fixture, an unclear convention, a flaky CI job) becomes a **process lesson** in `context/lessons.md` (`L-NNN`, stated as an instruction, *Seen:* `retro YYYY-MM-DD <slug>`), picked by the user — the same way `review` turns code mistakes into lessons.
 
 ### 11. Start a new feature
 
-Agree on the slug, check the WIP limit (rule 7), make sure the recipe exists (*The recipe*), `wt.py create <slug>` (or `--from` to stack, step 6), bootstrap with the assigned ports, log `wt.py event <slug> scope start`, check the intent against the board (step 2), then run its `scope` — here, or in a dedicated session.
+Agree on the slug (`f<nn>-<name>`, number from `wt.py next-id f`, or the roadmap's), check the WIP limit (rule 7), make sure the recipe exists (*The recipe*), `wt.py create <slug>` (or `--from` to stack, step 6), bootstrap with the assigned ports, log `wt.py event <slug> grill start`, check the intent against the board (step 2), then run its `grill` — here, or in a dedicated session.
 
 ### 12. Keep this session light
 
-This session sees every feature; it must not carry their details. Workers' reports are short by design; the detail lives in context/. When the conversation grows heavy, offer: "Close this session once the running workers report — `/endurance` rebuilds the board from disk (Recommended)" / "Continue". Closing it stops running workers: what they committed, their pending decisions and the flow log are on disk; a step in progress restarts — the marker shows where.
+This session sees every feature; it must not carry their details. Workers' reports are short by design; the detail lives in specs/ and context/. When the conversation grows heavy, offer: "Close this session once the running workers report — `/endurance` rebuilds the board from disk (Recommended)" / "Continue". Closing it stops running workers: what they committed, their pending decisions and the flow log are on disk; a step in progress restarts — the marker shows where.
 
 When the user stops: show the board one last time, with what each feature waits on.

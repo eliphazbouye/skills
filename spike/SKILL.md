@@ -57,7 +57,7 @@ Put the result where the decision lives:
 
 - **Feeding an `architect` decision** → return to the `architect` conversation with the answer; the ADR's *Context* or *Options considered* cites it ("Spike YYYY-MM-DD: streaming works on the edge runtime with v4.2, first token in 0.4 s").
 - **Feeding an existing ADR or spec** → add the finding there, in its *Context* or *Decisions*.
-- **A "no" with no decision pending** → a *Dead ends* entry in `context/project/memory.md`, so nobody retries it.
+- **A "no" with no decision pending** → a *Dead ends* entry in `context/memory.md`, so nobody retries it.
 
 ### 6. Clean up
 

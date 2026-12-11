@@ -1,10 +1,10 @@
 # Worktrees — the shared mechanics
 
-<!-- Read by `feature`, `endurance`, `fix`, `verify`, `review`, `ship` and `land`. One source for how parallel features live side by side. -->
+<!-- Read by `feature`, `endurance`, `fix`, `verify`, `review`, `pr` and `land`. One source for how parallel features live side by side. -->
 
 ## The model
 
-**One feature = one branch = one worktree.** The feature's `context/` files (brief, plan, findings, acceptance run) are committed on its branch, so its state travels with it and never collides with another feature's. Two agents never work in the same worktree at the same time.
+**One feature = one branch = one worktree.** The feature's folder in `specs/features/` (brief, card, use cases, plan, findings, acceptance run) are committed on its branch, so its state travels with it and never collides with another feature's. Two agents never work in the same worktree at the same time.
 
 - **Branch:** `feat/<slug>` for a feature, `fix/<slug>` for a bug fix.
 - **Location:** what the `## Worktrees` section of `CLAUDE.md` says; otherwise `../<repo>.worktrees/<slug>` for a feature and `../<repo>.worktrees/fix-<slug>` for a fix (a sibling of the main checkout, so tools that scan the repo don't see it).
@@ -18,7 +18,8 @@
 - `wt.py create <slug> [--fix] [--from <branch>]` — worktree, branch without upstream, assigned ports
 - `wt.py board` · `wt.py overlap` · `wt.py integrate --test "<cmd>"` — the view across features (used by `endurance`)
 - `wt.py stale <worktree> <recorded HEAD>` — exit 1 when stale
-- `wt.py renumber <worktree> [--apply]` — ADR / lesson collisions after a sync
+- `wt.py next-id f|uc|adr` — the next free feature, use case or ADR number, across the base and every branch in flight
+- `wt.py renumber <worktree> [--apply]` — ADR / use case / lesson collisions after a sync
 - `wt.py mail …` · `wt.py event …` · `wt.py metrics` — messages between features, the flow log, the timings
 
 Its shared state (port registry, messages, flow log) lives in `<git common dir>/endurance/` — seen by every worktree, never committed.
@@ -54,7 +55,7 @@ Skills read the recipe from the **main worktree's** `CLAUDE.md` (it's the up-to-
 
 ## Create and bootstrap
 
-1. `wt.py create <slug>` does steps 1–2. By hand: `git fetch`, then `git worktree add --no-track -b feat/<slug> <path> origin/<base>` — `--no-track`, so the branch doesn't track the base (a plain `git push` would otherwise target it). `ship` pushes with `git push -u origin feat/<slug>`.
+1. `wt.py create <slug>` does steps 1–2. By hand: `git fetch`, then `git worktree add --no-track -b feat/<slug> <path> origin/<base>` — `--no-track`, so the branch doesn't track the base (a plain `git push` would otherwise target it). `pr` pushes with `git push -u origin feat/<slug>`.
 2. **Assign ports.** The script takes the next free pair in the shared registry (under a lock, so two agents never get the same); by hand, the next ones not used by another worktree's plan header. Record them in the plan (or fix record) header: `**Ports:** app 3002 · db 5434`. Don't rely on "whatever is free right now": two agents would pick the same.
 3. **Bootstrap** with the recipe: copy the listed files, generate the per-worktree env file with the assigned ports, install, start and migrate the isolated database.
 4. Fill the header fields `Branch`, `Worktree`, `Ports` as soon as the plan or record exists.
@@ -76,7 +77,7 @@ Two worktrees must never share what they write to — **in every stage that runs
 
 - `git worktree list --porcelain` — each worktree, its path and branch.
 - `git for-each-ref --format='%(refname:short)' refs/heads/feat refs/heads/fix` — branches that may have no worktree.
-- A feature's state: read the files **in its worktree** (they include uncommitted work, see `git -C <wt> status --porcelain`); without a worktree, `git show <branch>:context/features/<slug>/build-plan.md` (or `brief.md`, or `context/fixes/<slug>.md`).
+- A feature's state: read the files **in its worktree** (they include uncommitted work, see `git -C <wt> status --porcelain`); without a worktree, `git show <branch>:specs/features/…/F<nn>-<name>/build-plan.md` (or `brief.md`, or `context/fixes/<slug>.md`).
 - Whether a PR merged: `gh pr view <n> --json state,mergedAt` — git alone can't tell after a squash merge.
 - A worker marker `<wt>/.endurance-worker` (see `endurance`) means a worker is or was running there.
 
@@ -85,20 +86,20 @@ Two worktrees must never share what they write to — **in every stage that runs
 A review or an acceptance run records the HEAD it checked. It is **stale** when the code the feature touches changed since then:
 
 ```
-git -C "$wt" diff --name-only -z origin/<base>...HEAD -- . ':!context/' \
+git -C "$wt" diff --name-only -z origin/<base>...HEAD -- . ':!context/' ':!specs/' \
   | xargs -0 -r git -C "$wt" diff --quiet <recorded HEAD> HEAD --    # non-zero exit → stale
 ```
 
-…or when `git -C "$wt" status --porcelain -- . ':!context/'` shows uncommitted changes. `wt.py stale <wt> <recorded HEAD>` runs both checks (exit 1 = stale) and lists the files. It compares trees, not commit dates: it survives a squash, ignores `context/` edits, and a sync with the base that touches none of the feature's files doesn't make it stale — one that does, does (the feature must be re-checked against the new code around it).
+…or when `git -C "$wt" status --porcelain -- . ':!context/' ':!specs/'` shows uncommitted changes. `wt.py stale <wt> <recorded HEAD>` runs both checks (exit 1 = stale) and lists the files. It compares trees, not commit dates: it survives a squash, ignores `specs/` and `context/` edits, and a sync with the base that touches none of the feature's files doesn't make it stale — one that does, does (the feature must be re-checked against the new code around it).
 
 ## Sync with the base
 
-Run before opening the PR (`ship`), before merging (`land`), and after another feature merges (`endurance`) — only in a worktree where no worker is running.
+Run before opening the PR (`pr`), before merging (`land`), and after another feature merges (`endurance`) — only in a worktree where no worker is running.
 
 1. `git fetch`, then bring `origin/<base>` in — rebase if nothing is pushed yet, merge if it is (unless CLAUDE.md says otherwise).
 2. **A conflict you can't resolve with certainty** → `git rebase --abort` / `git merge --abort`, and hand it to the user (a worker returns `needs-decision`). Never leave a worktree mid-rebase.
-3. **Conflicts in `context/`** — project-wide files (`lessons.md`, `memory.md`, `architecture.md`, the ADR folder) usually conflict because both sides *added* entries: keep both. Both sides changed the *same* rule or boundary in `architecture.md` → a decision: ask.
-4. **Renumber** — `wt.py renumber <wt>` shows the plan (dry run), `--apply` does it and lists the references to check by hand. The rule: for each ADR number or `L-NNN` id this branch *added* that now also exists on the base: move it to the next free number (`git mv adr/0006-notif.md adr/0007-notif.md`, fix its title). Rewrite references **only in files this branch added or modified** (`git diff --name-only origin/<base>...HEAD`), matching both the id (`ADR-0006`) and the file name (`0006-notif`) — never in files that came from the base, which cite *their* ADR-0006. Check each hit by hand. Commit on its own (`chore(context): renumber ADR-0006 → ADR-0007`).
+3. **Conflicts in `specs/` and `context/`** — project-wide files (`lessons.md`, `memory.md`, `03-architecture.md`, `05-roadmap.md`, the indexes, the glossary, the ADR folder) usually conflict because both sides *added* entries: keep both. Both sides changed the *same* rule or boundary in `architecture.md` → a decision: ask.
+4. **Renumber** — `wt.py renumber <wt>` shows the plan (dry run), `--apply` does it and lists the references to check by hand. The rule: for each ADR number, use case number or `L-NNN` id this branch *added* that now also exists on the base: move it to the next free number (`git mv specs/decisions/ADR-006-notif.md specs/decisions/ADR-007-notif.md`, `UC-31-x.md` → `UC-34-x.md`, fix its title). Rewrite references **only in files this branch added or modified** (`git diff --name-only origin/<base>...HEAD`), matching both the id (`ADR-006`) and the file name (`ADR-006-notif`) — never in files that came from the base, which cite *their* ADR-006. Check each hit by hand, and the index rows (`decisions/README.md`, `features/README.md`). Commit on its own (`docs(specs): renumber ADR-006 → ADR-007`). Feature numbers are never renumbered — the folder name is the branch name: `next-id f` avoids collisions when the feature is created.
 5. **Migrations** — schema migrations from both sides can clash or run out of order: re-sequence this branch's migrations per the ORM's rules (new timestamp or number after the base's latest), and re-run them on the worktree's isolated database from scratch.
 6. **Conflicts in code** — resolve following `build`: understand both sides, keep both intents, run the tests. Ambiguous → abort and ask (step 2).
 7. Run the full checks. Then apply **Stale**: if the sync touched the feature's files, the review and the acceptance run need redoing.

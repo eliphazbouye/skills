@@ -1,13 +1,13 @@
-# Build plan — <Feature name>
+# Build plan — F<nn> <Feature name>
 
 - **Status:** draft <!-- draft | in-progress | done | shipped (committed by land just before the merge, so it's true on the base branch) -->
 - **Created:** YYYY-MM-DD · **Updated:** YYYY-MM-DD
-- **PR:** — <!-- set by the ship skill; merged or not is read from the platform (gh pr view) -->
-- **Branch:** `feat/<slug>` · **Worktree:** `../<repo>.worktrees/<slug>` · **Ports:** app — · db — <!-- set when the worktree is created (feature / endurance); see feature/worktrees.md -->
+- **PR:** — <!-- set by the pr skill; merged or not is read from the platform (gh pr view) -->
+- **Branch:** `feat/<slug>` · **Worktree:** `../<repo>.worktrees/<slug>` <!-- slug = f<nn>-<name> --> · **Ports:** app — · db — <!-- set when the worktree is created (feature / endurance); see feature/worktrees.md -->
 - **Depends on:** — <!-- feat/<other> when stacked on a feature still in flight (see feature/worktrees.md) -->
-- **Spec:** [spec.md](spec.md) · **ADRs:** ADR-NNNN · **Lessons applied:** L-NNN
+- **Card:** [README.md](README.md) · **Use cases:** UC-<nn> · **ADRs:** ADR-NNN · **Lessons applied:** L-NNN
 
-<!-- Small features without spec.md: add a short "## Spec" section here (summary, acceptance criteria, decisions). -->
+<!-- Small features without use case files: add a short "## Spec" section here (summary, acceptance criteria AC-n, decisions). -->
 
 ## Resume here
 
@@ -34,7 +34,7 @@
 
 <!-- Written by the `verify` skill; replaced on each run. Failures are added above as V<run>-<n> findings. -->
 <!-- > Run: run N · YYYY-MM-DD · HEAD `<sha>` (+ uncommitted: yes/no) · n pass · n fail · n manual (n confirmed, n pending) -->
-<!-- - S-1 / UC-1 — pass | fail | manual — confirmed YYYY-MM-DD | manual — pending — <what was done, what was observed> -->
+<!-- - S-1 / UC-<nn> — pass | fail | manual — confirmed YYYY-MM-DD | manual — pending — <what was done, what was observed> -->
 
 ## Timeline
 

@@ -1,6 +1,6 @@
 ---
 name: remember
-description: Carry a project's working state across sessions. At the end of a session (save mode), it files what happened into the right place in context/ — ticks finished build-plan steps, adds new conventions to architecture.md, flags decisions that need an ADR — and keeps context/project/memory.md for the rest: where to resume, git state, dead ends, small decisions. At the start of a session (resume mode), it reads it all back and briefs you on where things stand and the next action, handing off to the interrupted skill (a `scope` interview, a `build`). Use when the user says "remember this", "let's wrap up", "save where we are", "on s'arrête là", before stopping work you'll resume later — or, to resume, "where were we", "resume", "où on en était", "reprends".
+description: Carry a project's working state across sessions. At the end of a session (save mode), it files what happened into the right place in specs/ and context/ — ticks finished build-plan steps, adds new conventions to specs/04-conventions.md, flags decisions that need an ADR — and keeps context/memory.md for the rest: where to resume, git state, dead ends, small decisions. At the start of a session (resume mode), it reads it all back and briefs you on where things stand and the next action, handing off to the interrupted skill (a `grill` interview, a `build`). Use when the user says "remember this", "let's wrap up", "save where we are", "on s'arrête là", before stopping work you'll resume later — or, to resume, "where were we", "resume", "où on en était", "reprends".
 ---
 
 # Remember
@@ -22,13 +22,13 @@ If it's unclear which one the user means, it's save when there's session work to
 
 | Fact from the session | Goes to | Who writes it |
 |---|---|---|
-| An interrupted `scope` interview | the draft brief's *Ledger* (`context/features/<slug>/brief.md` or `context/project/brief.md`) — check it reflects the last answers; *Resume here* just points to it | `scope` writes it as it goes; this skill checks it |
-| Progress on a planned feature | tick the steps in `context/features/<slug>/build-plan.md` | this skill (after checking the code) |
-| A new project-wide convention ("handlers return Result, never throw") | *Conventions* in `context/project/architecture.md` | this skill, with the user's OK |
-| A new UI pattern | `context/project/ui-registry.md` | suggest `/imprint` |
-| A significant decision — hard to reverse, cross-cutting, sets a convention | an ADR in `context/project/adr/` | suggest `/architect` |
-| A decision specific to one feature | that feature's `spec.md` (*Decisions*) | this skill, with the user's OK |
-| A mistake found in a review | `context/project/lessons.md` | `review` — not this skill |
+| An interrupted `grill` interview | the draft brief's *Ledger* (`specs/features/…/F<nn>-<name>/brief.md` or `specs/01-spec.md`) — check it reflects the last answers; *Resume here* just points to it | `grill` writes it as it goes; this skill checks it |
+| Progress on a planned feature | tick the steps in `specs/features/…/F<nn>-<name>/build-plan.md` | this skill (after checking the code) |
+| A new project-wide convention ("handlers return Result, never throw") | *Conventions* in `specs/03-architecture.md` | this skill, with the user's OK |
+| A new UI pattern | `context/ui-registry.md` | suggest `/imprint` |
+| A significant decision — hard to reverse, cross-cutting, sets a convention | an ADR in `specs/decisions/` | suggest `/architect` |
+| A decision specific to one feature | that feature's card `README.md` (*Decisions*) | this skill, with the user's OK |
+| A mistake found in a review | `context/lessons.md` | `review` — not this skill |
 | A personal preference of the user ("reply in French", "small commits") | `CLAUDE.local.md` (not committed) | this skill, with the user's OK |
 | Where to resume, git state, blockers — in a feature's worktree | *Resume here* in that feature's `build-plan.md` (or its brief, before a plan exists) | this skill |
 | Where to resume, git state, blockers — in the main worktree | *Resume here* in `memory.md` | this skill |
@@ -55,7 +55,7 @@ Look hard for **dead ends** — approaches tried and abandoned, with the reason.
 
 ### S3. Reconcile with what's already written
 
-Read `context/project/memory.md` (and, if it's still at the old location `context/memory.md`, move it to `context/project/` first — `git mv` if the repo is tracked — and update any `CLAUDE.md` line pointing to the old path).
+Read `context/memory.md` (and, if it's still at the old location `context/project/memory.md`, move it to `context/` first — `git mv` if the repo is tracked — and update any `CLAUDE.md` line pointing to the old path; the rest of the old layout is migrated by `/architect`).
 
 - **Already covered?** Update the entry in place — no near-duplicates.
 - **Superseded?** A decision reversed this session makes the old entry stale: rewrite or remove it. Contradictory memories are worse than none.
@@ -73,15 +73,15 @@ Show the user what you're about to do, grouped by file — additions, updates, *
 
 On approval, write:
 
-- `context/project/memory.md` — from `templates/memory.md` if it doesn't exist; *Resume here* rewritten every time (it's a snapshot, not a history); only sections with content. Present tense, self-contained bullets; absolute dates. Write in the language the user works in.
+- `context/memory.md` — from `templates/memory.md` if it doesn't exist; *Resume here* rewritten every time (it's a snapshot, not a history); only sections with content. Present tense, self-contained bullets; absolute dates. Write in the language the user works in.
 - The other files from S1's routing — ticked steps, conventions, feature decisions, `CLAUDE.local.md` preferences. If `CLAUDE.local.md` is created, make sure it's git-ignored.
 
 ### S6. Make sure it gets read next time
 
-`memory.md` doesn't load on its own. Check that `CLAUDE.md` (create it if missing) points to it — either directly or through the `context/project/` pointer that `architect` installs. If neither is there, add:
+`memory.md` doesn't load on its own. Check that `CLAUDE.md` (create it if missing) points to it — either directly or through the specs/context pointer that `architect` installs. If neither is there, add:
 
 ```markdown
-- At the start of a session, read `context/project/memory.md` — start with "Resume here".
+- At the start of a session, read `context/memory.md` — start with "Resume here".
 ```
 
 The **first** time you save in a project, offer once (don't insist) to set up a Claude Code hook that reminds the user to run `/remember` before a context compaction or at the end of a session — via the `update-config` skill, in the user's settings, not in the repo.
@@ -92,12 +92,12 @@ End with one line: what was saved where, and the next action recorded in *Resume
 
 ### R1. Read the state
 
-- In a feature's worktree (`git worktree list`, the branch is `feat/*` or `fix/*`): that feature's *Resume here* in its build plan first. Otherwise `context/project/memory.md` — *Resume here* first. Then *Dead ends*.
+- In a feature's worktree (`git worktree list`, the branch is `feat/*` or `fix/*`): that feature's *Resume here* in its build plan first. Otherwise `context/memory.md` — *Resume here* first. Then *Dead ends*.
 - Other features in flight in other worktrees: one line each, and suggest `/endurance` if there are several.
-- Any brief still in `Status: draft` (`context/features/*/brief.md`, `context/project/brief.md`): an interrupted `scope` interview — its open high-impact ledger entries.
+- Any brief still in `Status: draft` (`specs/features/**/brief.md`, `specs/01-spec.md`): an interrupted `grill` interview — its open high-impact ledger entries.
 - The build plan of the feature in progress: first unticked step, and unticked items under *Review findings*.
 - `git status`, the current branch, unpushed commits — and compare with what *Resume here* says. If they disagree (other commits landed, the branch changed, the uncommitted work is gone), that's the first thing to report.
-- The active entries of `context/project/lessons.md` that apply to the next step.
+- The active entries of `context/lessons.md` that apply to the next step.
 
 ### R2. Brief the user
 
@@ -111,7 +111,7 @@ Five lines at most:
 
 ### R3. Hand over
 
-Ask with AskUserQuestion: "Continue with <next action> (Recommended)" — through `/build` when it's a build-plan step or an open review finding — / "Work on something else" / "Review first (`/review`)" — adapt the options to the state (e.g. `/feature <slug>` routes any feature to its next stage; otherwise recommend resuming `/scope` when a brief is still a draft, `/architect` when a brief is final but the feature has no build plan yet, `/verify` when it's reviewed but not checked in the running app, `/land` when its PR is open, recommend `/review` when a feature's steps are all ticked but it was never reviewed, and `/ship` when it's `done`, reviewed and has no `PR:` yet). Don't start working before the user picks.
+Ask with AskUserQuestion: "Continue with <next action> (Recommended)" — through `/build` when it's a build-plan step or an open review finding — / "Work on something else" / "Review first (`/review`)" — adapt the options to the state (e.g. `/feature <slug>` routes any feature to its next stage; otherwise recommend resuming `/grill` when a brief is still a draft, `/architect` when a brief is final but the feature has no build plan yet, `/verify` when it's reviewed but not checked in the running app, `/land` when its PR is open, recommend `/review` when a feature's steps are all ticked but it was never reviewed, and `/pr` when it's `done`, reviewed and has no `PR:` yet). Don't start working before the user picks.
 
 ## The bar
 

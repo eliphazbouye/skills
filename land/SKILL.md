@@ -1,13 +1,13 @@
 ---
 name: land
-description: Take an open pull request from "opened" to "merged and closed out". Watches the CI and fixes what fails (reproduced locally, regression test first), triages every human review comment into fix / reply / question and drafts the answers, pushes and posts only after the user approves, merges only when the user explicitly asks and the PR is green and approved, after syncing with the base and renumbering colliding ADRs/lessons, commits the close-out on the branch just before the merge — build plan marked shipped, success check scheduled from the brief, lessons drawn from what reviewers caught — then removes the feature's worktree and branch. Use after `ship` has opened a PR, when CI fails on a PR, when review comments come in, or whenever the user says "land", "suis la PR", "la CI est rouge", "traite les commentaires de la PR", "merge it", "on peut merger", or "close out the feature".
+description: Take an open pull request from "opened" to "merged and closed out". Watches the CI and fixes what fails (reproduced locally, regression test first), triages every human review comment into fix / reply / question and drafts the answers, pushes and posts only after the user approves, merges only when the user explicitly asks and the PR is green and approved, after syncing with the base and renumbering colliding ADRs/lessons, commits the close-out on the branch just before the merge — build plan marked shipped, success check scheduled from the brief, lessons drawn from what reviewers caught — then removes the feature's worktree and branch. Use after `pr` has opened a PR, when CI fails on a PR, when review comments come in, or whenever the user says "land", "suis la PR", "la CI est rouge", "traite les commentaires de la PR", "merge it", "on peut merger", or "close out the feature".
 ---
 
 # Land
 
 The failure this prevents: the PR is open, so the feature feels done — and then it sits. CI went red on a flaky-looking test nobody looked at, a reviewer's comment about a missing permission check got a "will fix" and was forgotten, the branch got merged with a stale approval, and `context/` still says the feature is `done`-but-not-shipped three weeks later. This skill carries the PR the last mile and makes the record say what actually happened.
 
-The goal is not to get to "merged" fast. The goal is **a merge the reviewers actually agreed to, with every comment answered, and a context/ that knows the feature is live.**
+The goal is not to get to "merged" fast. The goal is **a merge the reviewers actually agreed to, with every comment answered, and specs that know the feature is live.**
 
 ## The rules
 
@@ -41,6 +41,8 @@ For each failing check: read the failing log (`gh run view <id> --log-failed`), 
 
 ### 4. Triage the review comments
 
+Skip the guided tour `pr` posted (a *comment* review whose body starts with "Guided tour"): it's ours, not feedback. Replies to it from reviewers are feedback and are triaged like any other comment.
+
 For each unresolved thread or change request, classify and draft:
 
 - **Fix** — the reviewer is right: the change to make, the file, and a one-line reply naming the commit once done.
@@ -66,12 +68,12 @@ When the user asks to merge:
 2. **Close out on the branch, before the merge.** The base branch is usually checked out in another worktree, so the close-out can't be committed there. Instead, commit it on the feature branch now — it reaches the base only through the merge, so on the base it is true by construction:
    - **Build plan** (or fix record) — `Status: shipped`.
    - **Success check** — if the brief defines success (a metric, a behavior, a date), fill the plan's *Follow-up*: what to check, where, and when ("check the export is used by ≥ 3 accountants — analytics dashboard — 2026-11-15"). A fix record has no brief: skip it.
-   - **Lessons** — comments the reviewers had to make that a future agent could avoid on a different feature (a pattern, not a one-off) → propose them as lesson candidates, in `review`'s format (`context/project/lessons.md`, `L-NNN`), with the user picking which to record. A CI failure caused by a local/CI difference → a line in CLAUDE.md or the docs, so the next agent runs what CI runs.
+   - **Lessons** — comments the reviewers had to make that a future agent could avoid on a different feature (a pattern, not a one-off) → propose them as lesson candidates, in `review`'s format (`context/lessons.md`, `L-NNN`), with the user picking which to record. A CI failure caused by a local/CI difference → a line in CLAUDE.md or the docs, so the next agent runs what CI runs.
    - **Deferred items** — out-of-scope follow-ups agreed in the comments are in the brief's *Deferred* or the plan's *Open questions*, with an owner.
 
    - **Timeline** — log `wt.py event <slug> land shipped` (`../feature/scripts/wt.py`), then fill the plan's *Timeline* with `wt.py metrics <slug> --markdown` (lead time, time per stage, quality counters); under `endurance`, it runs the retro from it.
 
-   Commit it on its own (`chore(context): close out <slug>`) and push it with the user's approval. If the base branch's protection dismisses approvals on new commits (`gh api repos/{owner}/{repo}/branches/<base>/protection`), say so first: the close-out push will need a fresh approval — or choose the fallback below.
+   Commit it on its own (`docs(specs): close out <slug>`, with the roadmap and card status set to ✅) and push it with the user's approval. If the base branch's protection dismisses approvals on new commits (`gh api repos/{owner}/{repo}/branches/<base>/protection`), say so first: the close-out push will need a fresh approval — or choose the fallback below.
 3. **Merge.** Re-check that checks are green, approvals are current, and there's no conflict. Use the repository's merge method (the one its recent merged PRs used, or its settings). Show the method and the final commit message, and merge after the user confirms. If the merge is abandoned, revert the close-out commit.
 
 **Already merged elsewhere, or the fallback** (close-out after the merge): create a temporary detached worktree on the base (`git worktree add --detach <tmp> origin/<base>` — allowed even while the base is checked out elsewhere), make the close-out edits there, commit, and publish it the way the repository accepts changes to the base — a direct push (`git push origin HEAD:<base>`) only if that's allowed and the user approves, otherwise a small PR. Then remove the temporary worktree.
@@ -80,7 +82,7 @@ When the user asks to merge:
 
 - **Leave the feature's worktree** (a session can't remove the one it stands in): move to the main worktree, and pull the base there if its working tree is clean.
 - **Remove the worktree and branch** (`../feature/worktrees.md` → *Removing*): its processes and isolated resources (ports, containers, databases), `git worktree remove`, the local and remote branch — asking before each deletion.
-- **Resume pointers** — if `context/project/memory.md` on the base points to this feature, it will be updated by the next `/remember` in the main worktree; mention it.
+- **Resume pointers** — if `context/memory.md` on the base points to this feature, it will be updated by the next `/remember` in the main worktree; mention it.
 
 After the merge, if another feature is stacked on this one (its plan says `**Depends on:** feat/<this>`), it must be rebased onto the base and its PR retargeted (`../feature/worktrees.md` → *Stacked features*) — say so, or let `endurance` do it. Release the ports: `wt.py ports release <slug>`.
 
