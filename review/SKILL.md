@@ -22,10 +22,10 @@ The failure this prevents: an agent builds a feature — say 400 lines — you s
 
 Locate the intent the code will be judged against — as **file paths**, so the reviewer reads the source, not your summary of it:
 
-- **The plan.** If the feature was planned with the `architect` skill, its folder is `context/features/<slug>/`: `brief.md` if present (written by `scope` — the need, the scenarios, and what's explicitly **out of scope**), `spec.md` (behavior and acceptance criteria `AC-n`), `use-cases.md` if present, `build-plan.md` (the steps, and which are ticked). Otherwise a ticket, a PR description, or the request that kicked off the work — if that request is only in this conversation, quote it verbatim; don't paraphrase. If nothing is obvious, ask the user: "what was this feature supposed to do?"
-- **The architecture.** `context/project/architecture.md`, the ADRs in `context/project/adr/` (or the project's own ADR folder, e.g. `docs/adr/`), CLAUDE.md, and any docs on boundaries or conventions.
-- **The lessons.** `context/project/lessons.md` if it exists — mistakes this project already made.
-- **The UI registry.** `context/project/ui-registry.md`, if the change touches UI files.
+- **The plan.** If the feature was planned with the `architect` skill, its folder is `specs/features/…/F<nn>-<name>/`: `brief.md` if present (written by `grill` — the need, the scenarios, and what's explicitly **out of scope**), the card `README.md` (decisions, out of scope), the use case files `UC-<nn>-*.md` (flows, errors, acceptance criteria `AC-n`), `build-plan.md` (the steps, and which are ticked); and the product rules in `specs/01-spec.md`, the words in `specs/02-glossary.md`. Otherwise a ticket, a PR description, or the request that kicked off the work — if that request is only in this conversation, quote it verbatim; don't paraphrase. If nothing is obvious, ask the user: "what was this feature supposed to do?"
+- **The architecture.** `specs/03-architecture.md` (including its dependency rules), `specs/04-conventions.md`, the ADRs in `specs/decisions/` (or the project's own ADR folder, e.g. `docs/adr/`), CLAUDE.md, and any docs on boundaries or conventions.
+- **The lessons.** `context/lessons.md` if it exists — mistakes this project already made.
+- **The UI registry.** `context/ui-registry.md`, if the change touches UI files.
 - **The previous round.** The *Review findings* section of the feature's `build-plan.md`, if it exists. If it has a *Last review* header, this is a **re-review** (see step 2): the `[~]` R items are the fixes to confirm.
 - **A fix** (from `fix`): its record `context/fixes/<slug>.md` is the intent (report, cause, regression test) *and* plays the role of the build plan below. Never write findings about a fix into a feature's folder — above all not a `shipped` one.
 
@@ -70,12 +70,12 @@ Merge the reviewers' reports into one: deduplicate the same issue found in two s
 
 ### 5. Record the round
 
-- **Open findings in the build plan.** If the feature has a folder in `context/features/<slug>/`, update the *Review findings* section of its `build-plan.md` — no separate review log; the full report lives in the chat, and what generalizes goes to `lessons.md`:
+- **Open findings in the build plan.** If the feature has a folder in `specs/features/…/F<nn>-<name>/`, update the *Review findings* section of its `build-plan.md` — no separate review log; the full report lives in the chat, and what generalizes goes to `lessons.md`:
   - the header line: the round number (previous + 1), date, base and HEAD commits (+ whether uncommitted changes were included), verdict;
   - one checkbox per 🔴/🟡/⚪ finding: `` - [ ] **R<round>-<n>** <sev> <short title> — `file:line` ``;
   - on a re-review: confirm the `[~]` R items the reviewer found resolved (`[x]` + `(fixed, round N)`), reopen the others (`[ ]`, with the reviewer's reason); leave `[~]` V items to `verify`; strike through won't-fix items with the reason, mark disputed ones, and add the new round's findings. Remove items confirmed `[x]` in an earlier round, so the section only holds what's open or just resolved.
   - If any 🔴/🟡 item is open (`[ ]` or `[~]`), set the plan's `Status:` back to `in-progress`.
-  - Commit the context/ change on its own (`chore(context): review round N of <slug>`), so the record travels with the branch.
+  - Commit the plan change on its own (`docs(specs): review round N of <slug>`; for a fix record, `chore(context): …`), so the record travels with the branch.
 
   No feature folder → the report stays in the chat only.
 - **Plan gaps.** For each plan gap, the fix is either in the code or in the plan. Say which you recommend, and if it's the plan — a missing decision, or a deliberate departure from an ADR — suggest `/architect` to record it (a new ADR superseding the old one). Never leave an ADR contradicted silently.
@@ -87,13 +87,13 @@ Draft **lesson candidates** from the findings (rule 4): a finding generalizes if
 Then ask with **one AskUserQuestion call** holding two questions:
 
 1. **"Which lessons should be recorded?"** (multiSelect) — one option per candidate, the rule as label, the finding it comes from in the description. Recommend the ones from 🔴/🟡 findings. Skip this question if there are no candidates.
-2. **"What next?"** — "Fix the 🔴 findings (Recommended)" · "Fix 🔴 + 🟡" · "Pick findings one by one" · "Nothing for now". Adjust the recommendation: no 🔴 → recommend fixing the 🟡; verdict "ready" → replace the options with "Check it in the running app with `/verify` (Recommended)" — or "Ship it with `/ship` (Recommended)" when the change has nothing a user can see or trigger — / "Fix the ⚪ first" / "Nothing for now".
+2. **"What next?"** — "Fix the 🔴 findings (Recommended)" · "Fix 🔴 + 🟡" · "Pick findings one by one" · "Nothing for now". Adjust the recommendation: no 🔴 → recommend fixing the 🟡; verdict "ready" → replace the options with "Check it in the running app with `/verify` (Recommended)" — or "Open the PR with `/pr` (Recommended)" when the change has nothing a user can see or trigger — / "Fix the ⚪ first" / "Nothing for now".
 
 Then:
 
-- **Write the chosen lessons** to `context/project/lessons.md` (create it from `templates/lessons.md`): a new `L-NNN` entry, stated as an instruction, with why and where it was seen. A recurred lesson gets a new line under **Seen** instead of a duplicate entry. Add the lesson IDs to the plan's `Lessons applied` line so later rounds know they're covered.
+- **Write the chosen lessons** to `context/lessons.md` (create it from `templates/lessons.md`): a new `L-NNN` entry, stated as an instruction, with why and where it was seen. A recurred lesson gets a new line under **Seen** instead of a duplicate entry. Add the lesson IDs to the plan's `Lessons applied` line so later rounds know they're covered.
 - **Escalate what keeps coming back.** A lesson seen **3 times or more**, or born from a 🔴, is a sign that written advice isn't enough: propose making it automatic — a lint rule, a test, a type constraint — or at least a rule in `CLAUDE.md`. Once it's enforced, move it to the **Enforced** section: agents no longer need to remember it.
-- **Findings the user decides not to fix** → strike them with the reason (`~~R1-3~~ won't fix — <reason>`); gates ignore them and `ship` lists them in the PR. "Nothing for now" is different: the findings stay open and the feature pauses here.
+- **Findings the user decides not to fix** → strike them with the reason (`~~R1-3~~ won't fix — <reason>`); gates ignore them and `pr` lists them in the PR. "Nothing for now" is different: the findings stay open and the feature pauses here.
 - **Fix only what was picked**, following the `build` skill (under `endurance`, hand the picked findings to a worker instead): each picked finding is an item under *Review findings*, fixed regression-test first. Then offer a re-review of the fixes (step 2) — the fixing agent is the author again, so the same handoff applies.
 
-If `context/project/lessons.md` was just created, make sure `CLAUDE.md` points to it. The pointer `architect` installs covers `context/project/`; if there's no such pointer, add: "Before planning or writing code, read `context/project/lessons.md` — mistakes this project already made."
+If `context/lessons.md` was just created, make sure `CLAUDE.md` points to it. The pointer `architect` installs covers it; if there's no such pointer, add: "Before planning or writing code, read `context/lessons.md` — mistakes this project already made."

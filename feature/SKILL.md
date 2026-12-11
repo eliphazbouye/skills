@@ -1,6 +1,6 @@
 ---
 name: feature
-description: Drive one feature end to end — from a fuzzy request to a merged, closed-out PR — in its own branch and git worktree (so several features can run in parallel, one session each), by chaining the other skills (scope → architect → build → review → verify → ship → land) without the user having to know which comes next. Reads the feature's state from context/ (brief, build plan, review findings, acceptance run, PR) to find the current stage, runs that stage's skill, moves on automatically, and stops only at the moments that are the user's to decide: interview answers, plan approval, unplanned decisions, which findings to fix, the manual checks, the PR text, pushes and the merge. Resumable at any point in any session. Use when the user wants to take a feature all the way, asks "what's next on this feature", or says "feature", "take it end to end", "de bout en bout", "pilote la feature", "amène-la jusqu'au merge", or "continue la feature X".
+description: Drive one feature end to end — from a fuzzy request to a merged, closed-out PR — in its own branch and git worktree (so several features can run in parallel, one session each), by chaining the other skills (grill → architect → build → review → verify → pr → land) without the user having to know which comes next. Reads the feature's state from its folder in specs/features/ (brief, card, use cases, build plan, review findings, acceptance run, PR) to find the current stage, runs that stage's skill, moves on automatically, and stops only at the moments that are the user's to decide: interview answers, plan approval, unplanned decisions, which findings to fix, the manual checks, the PR text, pushes and the merge. Resumable at any point in any session. Use when the user wants to take a feature all the way, asks "what's next on this feature", or says "feature", "take it end to end", "de bout en bout", "pilote la feature", "amène-la jusqu'au merge", or "continue la feature X".
 ---
 
 # Feature
@@ -12,7 +12,7 @@ The goal is not to remove the user. The goal is **every stage done, in order, no
 ## The pipeline
 
 ```
-scope ──▶ architect ──▶ build ──▶ review ──▶ verify ──▶ ship ──▶ land
+grill ──▶ architect ──▶ build ──▶ review ──▶ verify ──▶ pr ──▶ land
   ▲           ▲           ▲  ◀── 🔴/🟡 ──┘      │                   │
   │           │           └──◀── failures ──────┘                   │
   │           └── the plan is wrong / a new decision ◀── any stage  │
@@ -25,37 +25,37 @@ Each stage is its own skill, followed as written. This skill adds the routing be
 ## The rules
 
 1. **One worktree, one feature, one session.** Work only inside the feature's worktree; never edit another worktree's files. Project-wide files edited on this branch (`lessons.md`, ADRs, `architecture.md`) reach the base through the merge, with the sync rules of `worktrees.md`.
-2. **The state lives in context/, not in this conversation.** Always derive the stage from the files (the table below), read in the feature's worktree, never from memory of what was done earlier in the session. That's what makes `/feature <name>` resumable from any session, after any interruption.
+2. **The state lives in specs/ and context/, not in this conversation.** Always derive the stage from the files (the table below), read in the feature's worktree, never from memory of what was done earlier in the session. That's what makes `/feature <name>` resumable from any session, after any interruption.
 3. **Move on by itself; stop for the user's decisions.** Between stages, don't ask "run X next?" — when a stage's skill ends with its hand-off question and the recommended option *is* the pipeline's next stage, take it without asking and say so in one line. Ask when the recommended option is something else, and always at the **decision points** each skill already has:
-   - `scope` — the interview answers, the brief playback;
+   - `grill` — the interview answers, the brief playback;
    - `architect` — the design questions, the plan approval;
    - `build` — an unmade decision, a plan amendment;
    - `review` — which findings to fix, which lessons to record;
    - `verify` — the manual checklist confirmation (never taken automatically);
-   - `ship` — gate overrides, the PR text, the push;
+   - `pr` — gate overrides, the PR text, the push;
    - `land` — the fixes and replies to post, the push, the merge.
-4. **Never skip a stage silently.** A stage is skipped only when its own skill says it isn't needed (`scope`'s fast exit, `verify` on a change with nothing user-visible) or when the user explicitly says to — and a skipped stage is stated, and recorded in the PR by `ship`.
+4. **Never skip a stage silently.** A stage is skipped only when its own skill says it isn't needed (`grill`'s fast exit, `verify` on a change with nothing user-visible) or when the user explicitly says to — and a skipped stage is stated, and recorded in the PR by `pr`.
 5. **Always leave a trace.** When `architect` finds the task trivial, it still writes a Small `build-plan.md` under this pipeline — otherwise the state table would send every resume back to `architect`.
-6. **Loops go back, not around.** Review findings go back to `build`, then a re-review. Verify failures go back to `build`, then `review` of the fix, then `verify` again. A wrong plan goes back to `architect`; a changed need to `scope`. Never patch forward to keep the pipeline moving.
+6. **Loops go back, not around.** Review findings go back to `build`, then a re-review. Verify failures go back to `build`, then `review` of the fix, then `verify` again. A wrong plan goes back to `architect`; a changed need to `grill`. Never patch forward to keep the pipeline moving.
 7. **Stuck means stop.** A stage that fails the same way twice, or a `build` that suggests `/recover`, stops the pipeline: follow `recover`, and resume with this skill once it's resolved.
 
 ## Where the feature stands
 
-Read `context/features/<slug>/` **in the feature's worktree** (and `context/project/brief.md` for a project's first feature) and pick the **first** row that matches.
+Read `specs/features/…/F<nn>-<name>/` **in the feature's worktree** (and `specs/01-spec.md` for a project's first feature) and pick the **first** row that matches.
 
 Terms: an item is **open** if it's `[ ]` or `[~]` (fixed, not yet confirmed); struck items (won't fix / accepted) are ignored. **Stale** is defined in `worktrees.md` → *Stale* (the code the feature touches changed since the recorded HEAD). **Ready** means: no open 🔴/🟡, and the last review isn't stale. **Passed** means: no failing scenario, no `manual — pending` item, and the run isn't stale.
 
-| State in context/ | Stage |
+| State in the feature folder | Stage |
 |---|---|
-| no folder, or no brief and no build plan | `scope` (its fast exit hands over to `architect` if the need is already clear) |
-| `brief.md` with `Status: draft` | `scope` — resume the interview |
+| no folder, or no brief and no build plan | `grill` (its fast exit hands over to `architect` if the need is already clear) |
+| `brief.md` with `Status: draft` | `grill` — resume the interview |
 | brief final, no `build-plan.md` | `architect` |
 | plan `draft`, or unticked steps | `build` |
 | `[ ]` 🔴/🟡 items under *Review findings* (R or V) | `build` — fix them |
 | all steps ticked but `Status:` isn't `done` | `build` — its finish step |
 | `[~]` R items, or no review, or the last review is stale | `review` (a re-review if a *Last review* header exists) |
 | ready, and no *Acceptance run*, or it's stale, or `[~]` V items, or `manual — pending` items | `verify` (skipped only if the change has nothing a user can see or trigger — say so) |
-| ready and passed (or verify skipped), no `PR:` | `ship` |
+| ready and passed (or verify skipped), no `PR:` | `pr` |
 | `PR:` set, not merged | `land` |
 | `PR:` merged (`gh pr view`) but `Status:` isn't `shipped` | `land` — its close-out |
 | `Status: shipped` (on the base branch) | done — report the *Follow-up* success check, if any |
@@ -74,7 +74,7 @@ Find every feature in flight (`worktrees.md` → *Finding every feature in fligh
   - It has a worktree, and this session is in it → continue.
   - It has a worktree elsewhere → move there (`worktrees.md` → *Entering*): this session moves in, or — if another session may already be working there, or this session drives something else — give the user the command for a new session and stop.
   - It has a branch but no worktree → recreate the worktree on that branch and bootstrap it.
-- **A new request** → agree on the slug in one line (short kebab-case, English, no date — `scope` and `architect` keep it). Then, **before `scope` writes anything**: make sure the recipe exists (`worktrees.md` → *The recipe*), create and bootstrap its worktree on `feat/<slug>` with its ports (*Create and bootstrap*), and enter it (*Entering*) — from then on, the worktree is the working root. `wt.py create <slug>` makes the worktree and assigns the ports. If a feature it depends on is still in flight, stack it (`--from feat/<other>`, `worktrees.md` → *Stacked features*). A bug → `fix/<slug>` in `fix-<slug>`, and the `fix` stage.
+- **A new request** → agree on the slug in one line: `f<nn>-<name>`, with the next free feature number (`wt.py next-id f`) and a short kebab-case name in English, no date (`f07-export-csv`). The feature folder will be `specs/features/[M<n>-<milestone>/]F<nn>-<name>/`; `grill` and `architect` keep the name. A feature the roadmap already lists keeps its number and name. Then, **before `grill` writes anything**: make sure the recipe exists (`worktrees.md` → *The recipe*), create and bootstrap its worktree on `feat/<slug>` with its ports (*Create and bootstrap*), and enter it (*Entering*) — from then on, the worktree is the working root. `wt.py create <slug>` makes the worktree and assigns the ports. If a feature it depends on is still in flight, stack it (`--from feat/<other>`, `worktrees.md` → *Stacked features*). A bug → `fix/<slug>` in `fix-<slug>`, and the `fix` stage.
 - **No name** → list the features that aren't `shipped`, each with its worktree and stage, and ask with AskUserQuestion which one to drive (recommend the one this worktree is on). With several in flight, mention `/endurance` for the whole picture.
 
 ### 2. Announce, log and run
@@ -82,7 +82,7 @@ Find every feature in flight (`worktrees.md` → *Finding every feature in fligh
 Show one line with where the feature is:
 
 ```
-export-csv   scope ✓ · architect ✓ · build ✓ · review ✓ · ▶ verify · ship · land
+f07-export-csv   grill ✓ · architect ✓ · build ✓ · review ✓ · ▶ verify · pr · land
 ```
 
 Then log it (`wt.py event <slug> <stage> start`, see `worktrees.md` → *Flow log*; `wait` / `resume` around each question the stage puts to the user, `end` when it finishes) and follow the stage's skill in full. When it ends, re-read the state (rule 2), show the updated line, and go to the next stage.

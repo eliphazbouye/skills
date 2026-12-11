@@ -7,21 +7,21 @@ Chaque skill corrige une façon précise dont le travail avec un agent déraille
 ## Le cycle
 
 ```
-  /feature pilote tout le cycle d'une fonctionnalité, dans son worktree, de scope à land
+  /feature pilote tout le cycle d'une fonctionnalité, dans son worktree, de grill à land
   /endurance coordonne plusieurs fonctionnalités en parallèle, un worktree chacune
 
   projet existant    besoin flou
         │                │
-       map ──────────▶ scope ──▶ architect ──▶ build ──▶ review ──▶ verify ──▶ ship ──▶ land
+       map ──────────▶ grill ──▶ architect ──▶ build ──▶ review ──▶ verify ──▶ pr ──▶ land
   cartographier       cadrer    planifier      coder    vérifier   recette    PR       merge
                                   │  ▲           ▲         │          │
                                   ▼  │           └─────────┴──────────┘
                                  spike            corriger les problèmes trouvés
                            tester une question
 
-  un bug : fix ──▶ review ──▶ ship ──▶ land
+  un bug : fix ──▶ review ──▶ pr ──▶ land
   en fin de session : remember ── en début : remember (reprise)
-  à tout moment :  imprint (cohérence UI) · recover (session bloquée) · tidy (context/ à jour)
+  à tout moment :  imprint (cohérence UI) · recover (session bloquée) · tidy (specs/ et context/ à jour)
 ```
 
 ## Les skills
@@ -31,12 +31,12 @@ Chaque skill corrige une façon précise dont le travail avec un agent déraille
 **Quand :** tu veux emmener une fonctionnalité jusqu'au merge sans te demander quelle est la prochaine étape, ou reprendre une fonctionnalité là où elle en est.
 
 **Ce qu'il fait :**
-- Il lit l'état de la fonctionnalité dans `context/` (brief, build plan, problèmes ouverts, recette, PR) et en déduit l'étape en cours.
-- Il lance le skill de cette étape, puis passe tout seul au suivant : `scope` → `architect` → `build` → `review` → `verify` → `ship` → `land`.
+- Il lit l'état de la fonctionnalité dans son dossier `specs/features/…/F<nn>-<nom>/` (brief, fiche, cas d'usage, build plan, problèmes ouverts, recette, PR) et en déduit l'étape en cours.
+- Il lance le skill de cette étape, puis passe tout seul au suivant : `grill` → `architect` → `build` → `review` → `verify` → `pr` → `land`.
 - Il ne s'arrête que pour ce qui te revient : répondre aux questions, valider le plan, trancher une décision imprévue, choisir quoi corriger, faire les vérifications manuelles, valider le texte de la PR, pousser et merger.
 - Les problèmes renvoient à l'étape d'avant (`build`, puis re-review), jamais en les contournant.
-- **Chaque fonctionnalité a sa branche et son worktree**, créés avant `scope` et prêts à l'emploi : fichiers locaux copiés, un port et une base de données propres au worktree, dépendances installées. Plusieurs fonctionnalités peuvent donc avancer en parallèle, une session chacune.
-- Il affiche où en est la fonctionnalité (`scope ✓ · architect ✓ · ▶ build · …`). Quand la session devient longue, il propose de sauvegarder et de reprendre dans une session neuve avec `/feature <slug>`.
+- **Chaque fonctionnalité a sa branche et son worktree**, créés avant `grill` et prêts à l'emploi : fichiers locaux copiés, un port et une base de données propres au worktree, dépendances installées. Plusieurs fonctionnalités peuvent donc avancer en parallèle, une session chacune.
+- Il affiche où en est la fonctionnalité (`grill ✓ · architect ✓ · ▶ build · …`). Quand la session devient longue, il propose de sauvegarder et de reprendre dans une session neuve avec `/feature <slug>`.
 
 ### `endurance` : le tech lead de plusieurs fonctionnalités en parallèle
 
@@ -67,45 +67,47 @@ Il ne décide jamais à ta place et ne merge jamais sans ta demande. L'état est
 
 ### `map` : cartographier un projet existant
 
-**Quand :** tu utilises ces skills sur un projet qui a déjà du code, et `context/` est vide ou n'est plus à jour.
+**Quand :** tu utilises ces skills sur un projet qui a déjà du code, et `specs/` est vide ou n'est plus à jour.
 
 **Ce qu'il fait :**
 - Des sous-agents explorent le code en parallèle, en lecture seule : structure et frontières, données et intégrations, conventions, outillage.
-- Il écrit `architecture.md` à partir de ce qu'il a trouvé, avec un chemin de fichier comme preuve pour chaque affirmation.
+- Il écrit `specs/03-architecture.md` et `specs/04-conventions.md` à partir de ce qu'il a trouvé, avec un chemin de fichier comme preuve pour chaque affirmation.
 - Il propose des **ADR rétroactifs** pour les décisions visibles dans le code, et tu confirmes chacun.
 - Il transforme les incohérences (deux façons de gérer les erreurs, par exemple) en questions : quelle façon est la bonne ?
 - Il ajoute au `CLAUDE.md` les commandes du projet : test, lint, build…
 
-Relancé plus tard, il signale les endroits où le code ne suit plus `architecture.md`. Il ne modifie jamais le code.
+Il écrit `specs/03-architecture.md` et `specs/04-conventions.md`. Relancé plus tard, il signale les endroits où le code ne les suit plus. Il ne modifie jamais le code.
 
-### `scope` : lever les zones d'ombre avant de concevoir
+### `grill` : lever toutes les zones d'ombre avant de concevoir
 
-**Quand :** avant une fonctionnalité ou un projet dont la demande est floue (« ajoute des notifications », « fais-moi un CRM »), ou quand tu ne sais pas encore bien ce que tu veux.
+**Quand :** avant une fonctionnalité ou un projet dont la demande est floue (« ajoute des notifications », « fais-moi une API de blog »), ou quand tu ne sais pas encore bien ce que tu veux. Il remplace l'ancien `scope`.
 
 **Ce qu'il fait :**
-- Il reformule la demande et dresse la liste de tout ce qui n'est pas clair : le problème, les utilisateurs, ce qu'est un succès, les scénarios concrets, ce qui est dedans et dehors, les contraintes, les suppositions, les mots ambigus. Si la demande est déjà claire, il le dit et propose de passer directement à `architect`. Il vérifie aussi que ce que la demande suppose existe vraiment dans le code (« ajoute un lien dans le menu » quand il n'y a pas de menu, ce n'est pas clair).
-- Si la demande est déjà une solution (« ajoute un bouton export CSV »), il demande une fois quel problème elle règle, seulement si la réponse peut changer ce qu'on construit.
-- Il classe chaque zone d'ombre par **impact** : *forte* (change ce qu'on construit) ou *faible* (un détail). Il pose les zones fortes **une à la fois**, via AskUserQuestion, avec une réponse recommandée. Les détails sont réglés par lots de choix par défaut que tu valides d'un coup.
-- Une réponse vague (« simple », « rapide », « les utilisateurs ») entraîne une relance : un exemple réel, un chiffre, le cas exact. Une contradiction est signalée et tranchée.
-- Il note **qui a dit quoi**. Quand tu parles pour quelqu'un d'autre (« les commerciaux veulent… »), c'est une supposition non vérifiée, et la question est ajoutée à la liste *à demander à d'autres*. Une supposition technique dont tout dépend est signalée pour `/spike`.
-- Toutes les 5 questions environ, il fait un **point** : ce qui reste, continuer, prendre ses choix par défaut pour les détails, ou faire une pause.
-- Il écrit le brief **en brouillon dès le début**, avec la liste des zones d'ombre dedans, et le met à jour à chaque point et avant toute pause : une interview interrompue reprend là où elle s'est arrêtée (y compris via `remember`).
-- Il s'arrête quand aucune zone forte n'est ouverte, te relit le brief, puis le finalise dans `features/<slug>/brief.md`. Pour un projet entier, c'est `project/brief.md`, avec un découpage en fonctionnalités dans l'ordre de construction. Il passe ensuite la main à `architect`, qui ne repose pas les questions déjà tranchées.
+- Il reformule la demande et dresse la liste de tout ce qui n'est pas clair : le problème, les utilisateurs et leurs rôles, ce qu'est un succès, les scénarios, les choses que le produit gère (qui les crée, les modifie, les supprime), leurs statuts, les comptes, les interactions, la modération, la recherche, ce qui est dedans et dehors, les contraintes, les mots ambigus. Si la demande est déjà claire, il propose de passer directement à `architect`.
+- Il classe chaque zone d'ombre par **impact** et adapte le rythme : une question **forte et structurante** est posée seule ; les questions **liées entre elles** sont regroupées par thème, jusqu'à 4 par appel ; les **détails** sont réglés par lots de choix par défaut que tu valides d'un coup. Chaque question a une réponse recommandée.
+- Il **lit vraiment tes réponses** : une réponse libre qui ajoute une règle (« modifiable pendant 1 heure »), une abréviation ambiguë qu'il reformule pour la confirmer, une contradiction avec une réponse précédente qu'il te fait trancher.
+- Avant de conclure, il **cherche les trous** : le tableau rôle × action complet, chaque statut et qui le change, et pour chaque action qui supprime, bannit ou masque quelque chose, ce que deviennent les données qui en dépendent (les articles d'un auteur qui supprime son compte, les commentaires d'un utilisateur banni…).
+- Il reste sur le **quoi** et le **pourquoi** : les choix techniques sont notés pour `architect`, sauf ceux que tu imposes, qui deviennent des contraintes.
+- Il note **qui a dit quoi**, fait un **point** toutes les 3 questions environ, et écrit **en brouillon dès le début** : une interview interrompue reprend là où elle s'est arrêtée.
+- Pour un projet entier, il écrit `specs/01-spec.md` (problème, rôles, scénarios, règles par domaine), les termes dans `specs/02-glossary.md`, et le découpage en jalons et fonctionnalités dans `specs/05-roadmap.md`. Pour une fonctionnalité, il écrit son `brief.md`. Il passe ensuite la main à `architect`.
 
 `review` vérifie ensuite que rien de ce que le brief exclut n'a été construit, et `tidy` repère les éléments reportés dont l'échéance est passée.
 
 ### `architect` : décider avant de coder
 
-**Quand :** avant une fonctionnalité qui comporte des décisions non prises.
+**Quand :** avant une fonctionnalité qui comporte des décisions non prises, ou après le `grill` d'un projet entier.
 
 **Ce qu'il fait :**
-- Il lit `context/`, repère les décisions encore ouvertes (périmètre, données, auth, erreurs, interfaces…) et te les pose **une à la fois**, via AskUserQuestion. Chaque question a une option recommandée, justifiée par le code du projet.
-- Il te présente le plan, puis, une fois que tu l'as validé, il écrit :
-  - `features/<slug>/use-cases.md`, `spec.md` et `build-plan.md`, selon la taille de la fonctionnalité ;
-  - un ADR par décision importante ;
-  - une mise à jour d'`architecture.md` si la structure change.
+- Il lit `specs/` et `context/`, repère les décisions encore ouvertes (stack, données, auth, erreurs, interfaces, dépendances entre modules…) et te les pose via AskUserQuestion : les décisions structurantes une à une, les décisions liées regroupées. Chaque question a une option recommandée, justifiée par le code et les specs.
+- Il te présente le plan, puis, une fois que tu l'as validé, il écrit dans `specs/` :
+  - pour chaque fonctionnalité, son dossier `features/[M<n>-<jalon>/]F<nn>-<nom>/` : la fiche (`README.md`), un fichier par cas d'usage avec ses critères d'acceptation (`UC-<nn>-<nom>.md`) et le `build-plan.md` ;
+  - un ADR par décision importante (`decisions/ADR-NNN-<décision>.md`), *Accepted* si tu l'as tranchée, *Proposed* s'il l'a prise lui-même ;
+  - l'architecture (avec les règles de dépendance entre modules et l'outil qui les vérifie), les conventions, le glossaire, la feuille de route et les index.
+- Il garde chaque fonctionnalité **relisible** : au-delà d'environ 400 lignes de code écrites à la main, il propose de la découper en plusieurs fonctionnalités plus petites, empilées si elles dépendent l'une de l'autre.
+- En écrivant, il repère ce que la conversation a oublié et te le pose avant de finir. À la fin, il liste les choix qu'il a faits sans toi, pour que tu les valides.
+- Il vérifie tous les liens avec le script de `tidy`.
 
-Sur un projet neuf, il crée la structure `context/`. Sur un projet existant sans contexte, il propose de lancer `/map` d'abord. Il s'arrête une fois le plan écrit, et c'est `build` qui prend la suite.
+Sur un projet neuf, il crée la structure `specs/`. Sur un projet qui utilise encore l'ancienne organisation (`context/project/`, `context/features/`), il propose de la migrer. Sur un projet existant sans specs, il propose `/map` d'abord. Il s'arrête une fois le plan écrit, et c'est `build` qui prend la suite.
 
 ### `build` : exécuter le plan
 
@@ -115,7 +117,8 @@ Sur un projet neuf, il crée la structure `context/`. Sur un projet existant san
 - Il déroule `build-plan.md` étape par étape. Pour chaque étape :
   - il écrit d'abord le test tiré du critère d'acceptation, et le voit échouer ;
   - il écrit le code et vérifie ;
-  - il coche l'étape, seulement avec une preuve.
+  - il coche l'étape, seulement avec une preuve ;
+  - il fait **un commit par étape**, nommé d'après elle, avec le code généré et les docs dans des commits à part : l'historique se relit comme le plan.
 - Il s'arrête et te pose la question dès qu'une décision non prévue par le plan apparaît.
 - Si le plan est faux, il propose de le modifier plutôt que de contourner en silence.
 - Il lance les tests avant de commencer, pour ne pas confondre les échecs qui existaient déjà avec les nouveaux.
@@ -148,17 +151,17 @@ Il ne corrige rien sans ton accord.
 
 ### `verify` : vérifier dans l'application qui tourne
 
-**Quand :** après `review`, avant `ship`. Les tests sont verts, mais tu veux voir la fonctionnalité marcher pour de vrai.
+**Quand :** après `review`, avant `pr`. Les tests sont verts, mais tu veux voir la fonctionnalité marcher pour de vrai.
 
 **Ce qu'il fait :**
 - Il lance l'application en local (jamais en production), puis déroule chaque scénario promis par le brief, les cas d'usage et les critères d'acceptation, par la vraie interface : navigateur, API ou CLI.
 - Pour chaque scénario, il note ce qu'il a fait et ce qu'il a observé : capture d'écran, requête et réponse, sortie de commande.
 - Il te confie une courte liste de vérifications manuelles pour ce qu'il ne peut pas juger seul (rendu, ressenti, appareil réel).
-- Chaque échec devient un problème `V-n` dans le build plan, que `build` corrige. `ship` bloque tant que la recette n'est pas passée.
+- Chaque échec devient un problème `V-n` dans le build plan, que `build` corrige. `pr` bloque tant que la recette n'est pas passée.
 
 Il ne corrige rien lui-même.
 
-### `ship` : livrer la fonctionnalité
+### `pr` : ouvrir la pull request
 
 **Quand :** la fonctionnalité est construite et relue, et elle est prête pour une PR.
 
@@ -169,15 +172,17 @@ Il ne corrige rien lui-même.
   - la dernière review est plus récente que le dernier changement de code ;
   - les tests, le typecheck, le lint et le build passent ;
   - le diff ne contient ni debug oublié, ni `.only`, ni secret.
-- Il propose de nettoyer les commits qui n'ont pas encore été poussés.
+  - la PR reste **lisible** : au-delà d'environ 600 lignes de code (hors tests, code généré et docs), il propose de la découper en fonctionnalités plus petites avec `/architect`.
+- Il garde **un commit par étape du plan**, avec le code généré et les docs dans des commits à part, et replie le code généré sur GitHub (`.gitattributes`). Tu peux relire la PR commit par commit.
 - Il rédige les notes de migration (schéma, variables d'environnement, dépendances, changements cassants) et l'entrée du changelog.
-- Il écrit la description de la PR à partir de la spec, des critères d'acceptation, des ADR et de la review.
+- Il écrit une **description courte**, d'une quinzaine de lignes visibles : ce qui change pour les utilisateurs, au plus 3 endroits qui méritent ton attention, et les fichiers **dans l'ordre de lecture** avec leur nombre de lignes et ce que tu peux ignorer. Le reste (critères → tests, étapes → commits, décisions, notes de déploiement, review) est replié.
+- Après l'ouverture, il laisse une **visite guidée** : au plus 5 commentaires sur les lignes clés, dans l'ordre de lecture (par où commencer, pourquoi ce choix, où est le contrôle des droits…).
 
-Il ne pousse et n'ouvre la PR qu'après ta validation du texte.
+Il ne pousse, n'ouvre la PR et ne poste la visite qu'après ta validation du texte.
 
 ### `land` : amener la PR jusqu'au merge
 
-**Quand :** après `ship`, quand la CI échoue sur la PR, ou quand des commentaires de relecture arrivent.
+**Quand :** après `pr`, quand la CI échoue sur la PR, ou quand des commentaires de relecture arrivent.
 
 **Ce qu'il fait :**
 - **La CI :** il lit les logs, reproduit l'échec en local, puis corrige (en commençant par un test) ou prouve que le test est instable. Il ne désactive jamais un test pour passer au vert.
@@ -199,7 +204,7 @@ Il ne pousse et n'ouvre la PR qu'après ta validation du texte.
 - Il cherche la cause et non le symptôme, avec `git bisect` pour une régression, puis vérifie si la même erreur existe ailleurs dans le code.
 - Il applique la plus petite correction qui fait passer le test, sans rien casser d'autre.
 - Il complète la spec si elle était fausse ou muette sur ce cas, et propose une leçon si l'erreur peut se reproduire ailleurs.
-- Il passe ensuite la main à `review`, puis à `ship`.
+- Il passe ensuite la main à `review`, puis à `pr`.
 
 ### `remember` : garder le fil entre les sessions
 
@@ -207,7 +212,7 @@ Il ne pousse et n'ouvre la PR qu'après ta validation du texte.
 
 **En fin de session, il range ce qui s'est passé au bon endroit :**
 - il coche les étapes du plan, après les avoir vérifiées dans le code ;
-- il ajoute les nouvelles conventions à `architecture.md` ;
+- il ajoute les nouvelles conventions à `specs/04-conventions.md` ;
 - il met tes préférences personnelles dans `CLAUDE.local.md` ;
 - il ne garde dans `memory.md` que le reste : où reprendre, l'état git, les pistes écartées, les petites décisions.
 
@@ -234,71 +239,79 @@ Il ne modifie pas le code en masse.
 - Il demande un deuxième avis à un sous-agent vierge, qui n'a jamais vu la conversation.
 - Il cherche quel type de problème on a, car chacun demande une correction différente :
   - **un contexte pollué** : repartir des faits, éventuellement avec `/clear` puis une reprise via `remember` ;
-  - **une supposition fausse** : revérifier les prémisses, y compris celles qui viennent de `context/` ;
+  - **une supposition fausse** : revérifier les prémisses, y compris celles qui viennent de `specs/` ou `context/` ;
   - **un vrai bug caché** : un test qui échoue, puis `git bisect` ;
   - **un plan impossible** : retour à `/architect`.
 - Il peut mettre de côté les tentatives à moitié faites et revenir au dernier état qui marchait.
 - Il enregistre les pistes écartées dans `memory.md`, corrige la source d'une prémisse fausse, et propose une leçon si la cause peut se reproduire ailleurs.
 
-### `tidy` : garder `context/` juste
+### `tidy` : garder `specs/` et `context/` justes
 
-**Quand :** toutes les quelques semaines, avant une grosse fonctionnalité, ou quand les agents semblent suivre des consignes périmées.
+**Quand :** après un gros changement de documentation, toutes les quelques semaines, avant une grosse fonctionnalité, ou quand les agents semblent suivre des consignes périmées.
 
 **Ce qu'il cherche :**
-- des références cassées (`UC-n`, `AC-n`, `ADR-NNNN`, `L-NNN`) ;
-- des ADR que le code ne respecte plus ;
-- des build plans dont le statut ne correspond pas à la réalité ;
+- avec un script (`tidy/scripts/check_specs.py`) : chaque lien Markdown et chaque ancre de titre, les identifiants cités qui n'existent pas (`UC-nn`, `AC-n`, `ADR-NNN`, `F<nn>`, `L-NNN`), les numéros en double, ce qui manque dans les index, et les anciens noms que tu lui donnes ;
+- à la lecture : les documents qui se contredisent (la spec dit 1 heure, le cas d'usage 24 heures), les ADR *Proposed* en attente de ta validation, les ADR que le code ne respecte plus, les statuts de la feuille de route qui ne correspondent pas aux build plans, les exemples qui contiennent un vrai mot de passe ;
 - des leçons en double, déjà vérifiées par un lint, ou qui reviennent sans avoir été automatisées ;
-- un `memory.md` trop long ou périmé ;
-- des commandes de `CLAUDE.md` qui n'existent plus.
+- un `memory.md` trop long ou périmé, des commandes de `CLAUDE.md` qui n'existent plus.
 
 **Ce qu'il fait des problèmes :**
 - Il les classe en *faux*, *périmé* ou *superflu*.
-- Il n'applique que les corrections que tu choisis.
-- Il renvoie le reste au skill responsable (`/map`, `/architect`, `/build`…).
+- Il n'applique que les corrections que tu choisis, puis relance le script.
+- Il renvoie le reste au skill responsable (`/grill`, `/architect`, `/map`, `/build`…).
 
 Il ne touche jamais au code.
 
-## Le dossier `context/`
+## Les dossiers `specs/` et `context/`
 
-Les skills partagent un dossier `context/` à la racine du projet. Il est commité avec le code :
+Les skills partagent deux dossiers à la racine du projet, commités avec le code. `specs/` décrit le produit et la façon de le construire, pour les humains comme pour les agents. `context/` est la mémoire de travail des agents :
 
 ```
+specs/
+├── README.md                  ← ordre de lecture, organisation, où ranger quoi    (architect)
+├── 01-spec.md                 ← le produit : problème, rôles, scénarios, règles    (grill)
+├── 02-glossary.md             ← chaque mot du domaine, défini une fois             (grill, architect)
+├── 03-architecture.md         ← composants, règles de dépendance, données          (architect, map)
+├── 04-conventions.md          ← code, données, API, tests, docs                    (architect, map)
+├── 05-roadmap.md              ← jalons, fonctionnalités dans l'ordre, statut       (grill, architect, build, land)
+├── decisions/
+│   ├── README.md              ← index des ADR et de leur statut
+│   └── ADR-001-<decision>.md  ← une décision importante par fichier               (architect, map, build)
+└── features/
+    ├── README.md              ← index des fonctionnalités et cas d'usage
+    └── M1-<jalon>/            ← facultatif : un dossier par jalon
+        └── F01-<nom>/         ← un dossier par fonctionnalité, nom stable
+            ├── README.md      ← la fiche : objectif, décisions, critère de fin     (architect)
+            ├── brief.md       ← quoi et pourquoi, sans zone d'ombre                (grill)
+            ├── UC-01-<nom>.md ← un cas d'usage et ses critères d'acceptation       (architect)
+            └── build-plan.md  ← étapes, statut, problèmes, recette, PR, suivi      (architect, build, review, verify, pr, land)
+
 context/
-├── README.md                  ← organisation du dossier
-├── project/                   ← ce qui vaut pour tout le projet
-│   ├── brief.md               ← quoi et pourquoi, projet entier   (scope)
-│   ├── architecture.md        ← modules, couches, frontières     (architect, map)
-│   ├── memory.md              ← reprise, pistes écartées          (remember)
-│   ├── ui-registry.md         ← patterns UI de référence          (imprint)
-│   ├── lessons.md             ← erreurs déjà faites, en règles    (review)
-│   └── adr/
-│       └── 0001-<decision>.md ← une décision importante par fichier (architect, map, build)
-├── fixes/
-│   └── <slug>.md              ← un bug corrigé : cause, test, review, PR (fix)
-└── features/                  ← un dossier par fonctionnalité, nom stable
-    └── <slug>/
-        ├── brief.md           ← quoi et pourquoi, sans zone d'ombre (scope)
-        ├── use-cases.md       ← qui fait quoi                     (architect)
-        ├── spec.md            ← quoi + critères d'acceptation     (architect, build)
-        └── build-plan.md      ← étapes, statut, problèmes, recette, PR, suivi (architect, build, review, verify, ship, land)
+├── README.md                  ← renvoie à specs/
+├── memory.md                  ← reprise, pistes écartées                           (remember)
+├── lessons.md                 ← erreurs déjà faites, en règles                     (review)
+├── ui-registry.md             ← patterns UI de référence                           (imprint)
+└── fixes/
+    └── <slug>.md              ← un bug corrigé : cause, test, review, PR           (fix)
 ```
+
+Une fonctionnalité a un numéro (`F07`), un dossier (`F07-email-change`), un slug (`f07-email-change`) et une branche (`feat/f07-email-change`). Les nouveaux numéros (`F`, `UC`, `ADR`) sont pris avec `wt.py next-id`, qui regarde la branche principale et toutes les fonctionnalités en cours, pour éviter les doublons en parallèle.
 
 **Les principes :**
-- **Une seule source par information.** Les fichiers se citent par identifiant (`UC-1`, `AC-2`, `ADR-0003`, `L-004`) au lieu de se recopier.
+- **Une seule source par information.** Les fichiers se citent par identifiant (`UC-12`, `AC-2`, `ADR-003`, `L-004`) et par lien au lieu de se recopier. Une règle vit dans la spec, un mot dans le glossaire, une décision dans son ADR.
 - **Un ADR accepté s'impose.** Pour le changer, on écrit un nouvel ADR qui le remplace.
 - **Les leçons sont des règles.** Elles sont relues avant de planifier, avant de coder et pendant les reviews.
 - **Un problème a un état.** Dans le build plan, un problème trouvé en review (`R`) ou en recette (`V`) est `[ ]` ouvert, `[~]` corrigé mais pas encore confirmé, ou `[x]` confirmé : par `review` pour les `R`, par `verify` pour les `V`, jamais par celui qui l'a corrigé. S'il est barré, c'est que tu as choisi de ne pas le corriger, avec la raison.
-- **Chaque skill commite ce qu'il écrit dans `context/`** (`chore(context): …`), séparément du code, pour que l'état voyage avec la branche.
+- **Chaque skill commite ce qu'il écrit** (`docs(specs): …` pour `specs/`, `chore(context): …` pour `context/`), séparément du code, pour que l'état voyage avec la branche.
 
 ## Travailler en parallèle : les worktrees
 
-Chaque fonctionnalité vit sur sa branche (`feat/<slug>`, ou `fix/<slug>` pour un bug), dans son propre worktree git (par défaut `../<repo>.worktrees/<slug>`). Ses fichiers `context/` sont commités sur cette branche, donc deux fonctionnalités ne se marchent pas dessus. Les règles communes sont dans [`feature/worktrees.md`](feature/worktrees.md), et le script [`feature/scripts/wt.py`](feature/scripts/wt.py) les applique (voir plus bas).
+Chaque fonctionnalité vit sur sa branche (`feat/<slug>`, ou `fix/<slug>` pour un bug), dans son propre worktree git (par défaut `../<repo>.worktrees/<slug>`). Son dossier dans `specs/features/` et ses fichiers `context/` sont commités sur cette branche, donc deux fonctionnalités ne se marchent pas dessus. Les règles communes sont dans [`feature/worktrees.md`](feature/worktrees.md), et le script [`feature/scripts/wt.py`](feature/scripts/wt.py) les applique (voir plus bas).
 
 **Les principes :**
 - **La préparation d'un worktree** est décidée une fois, avant le premier worktree, puis notée dans la section `## Worktrees` du `CLAUDE.md` du projet : les fichiers à copier, l'installation, et comment isoler le port et la base de données. Chaque worktree reçoit ses propres ports, notés dans son build plan, pour que les tests et l'application de deux fonctionnalités ne se gênent jamais.
 - **Chaque étape travaille dans le worktree de sa fonctionnalité**, y compris quand c'est la session d'`endurance` qui la lance. Tous les chemins et toutes les commandes y sont ramenés, et `endurance` vérifie après chaque étape que le worktree principal n'a pas été touché.
-- **La mise à jour par rapport à la branche principale** se fait avant la PR, avant le merge et après chaque autre merge. Les conflits dans `context/` gardent les deux côtés. Les numéros d'ADR ou de leçons en double sont renumérotés, uniquement dans les fichiers de la branche. Les migrations sont remises dans l'ordre.
+- **La mise à jour par rapport à la branche principale** se fait avant la PR, avant le merge et après chaque autre merge. Les conflits dans `specs/` et `context/` gardent les deux côtés. Les numéros d'ADR, de cas d'usage ou de leçons en double sont renumérotés, uniquement dans les fichiers de la branche. Les migrations sont remises dans l'ordre.
 - **La clôture** (`Status: shipped`, suivi du succès, leçons) est commitée sur la branche juste avant le merge. Elle arrive donc sur la branche principale avec le merge, sans avoir à y passer.
 - **Où reprendre** est noté dans le build plan de chaque fonctionnalité, pas dans `memory.md`.
 - **Les fonctionnalités dépendantes s'empilent :** B part de la branche de A (`**Depends on:** feat/a` dans son plan), et sa PR vise `feat/a`. Quand A est mergée, B est rebasée sur la branche principale et sa PR reciblée.
@@ -315,7 +328,8 @@ Il évite à l'agent de retaper des commandes git délicates, et il a été test
 | `wt.py overlap` | les conflits en préparation : fichiers prévus par les plans, fichiers modifiés des deux côtés, même numéro d'ADR |
 | `wt.py integrate --test "<cmd>"` | fusionne toutes les branches actives dans un worktree temporaire et lance les tests |
 | `wt.py stale <worktree> <HEAD>` | dit si une review ou une recette est périmée (le code de la fonctionnalité a changé depuis) |
-| `wt.py renumber <worktree> [--apply]` | renumérote les ADR et les leçons en double après une mise à jour, et liste les références à vérifier à la main |
+| `wt.py next-id f\|uc\|adr` | donne le prochain numéro libre de fonctionnalité, de cas d'usage ou d'ADR, en regardant la branche principale et toutes les branches en cours |
+| `wt.py renumber <worktree> [--apply]` | renumérote les ADR, les cas d'usage et les leçons en double après une mise à jour, et liste les références à vérifier à la main |
 | `wt.py mail post / read / list` | le canal de messages entre sous-agents |
 | `wt.py event <slug> <étape> start/wait/resume/end/shipped` | le journal des étapes, qui sert à mesurer le temps |
 | `wt.py metrics [<slug>] [--gh] [--markdown]` | la durée totale de livraison, le temps par étape, les reprises, les durées de CI et de mise en production, les indicateurs de qualité |
@@ -334,7 +348,7 @@ Chaque étape s'inscrit dans le journal : quand elle commence, quand elle attend
 
 | Là où le temps part | Exemples de changements |
 |---|---|
-| L'attente de tes réponses | de meilleures questions pendant `scope`, les décisions regroupées, les notifications |
+| L'attente de tes réponses | de meilleures questions pendant `grill`, les décisions regroupées, les notifications |
 | Un build long | des fonctionnalités plus petites, les tests proches du changement pendant une étape et la suite complète à la fin, des tests plus rapides |
 | Les reprises | les problèmes récurrents transformés en règles de lint ou en tests, des critères d'acceptation plus clairs |
 | Une CI longue | le cache, des jobs en parallèle, seulement les tests concernés sur les PR, lint et typecheck en premier |
@@ -355,7 +369,7 @@ for s in ~/projects/tools/skills/*/; do
 done
 ```
 
-**Prérequis :** git, et python3 pour `wt.py` (bibliothèque standard uniquement). Le CLI `gh` est optionnel mais conseillé : `ship`, `land`, et l'état des PR et des CI dans `endurance` s'en servent.
+**Prérequis :** git, et python3 pour `wt.py` (bibliothèque standard uniquement). Le CLI `gh` est optionnel mais conseillé : `pr`, `land`, et l'état des PR et des CI dans `endurance` s'en servent.
 
 Pour un seul projet, copie plutôt les dossiers voulus dans `.claude/skills/` à la racine de ce projet.
 
@@ -363,10 +377,10 @@ Ensuite, dans Claude Code, appelle un skill avec `/architect`, `/build`, `/revie
 
 ## Démarrer
 
-- **Nouveau projet :** `/scope` pour cadrer le projet, puis `/feature` sur la première fonctionnalité.
+- **Nouveau projet :** `/grill` pour cadrer le produit, `/architect` pour écrire l'architecture et les cas d'usage de toutes les fonctionnalités, puis `/feature f01-<nom>` sur la première.
 - **Projet existant :** `/map`, puis `/feature`.
 - **Plusieurs fonctionnalités en même temps :** `/endurance` depuis le worktree principal.
-- **Chaque fonctionnalité :** `/feature <nom>` crée son worktree et enchaîne tout : `scope` → `architect` (+ `spike` si besoin) → `build` → `review` → `verify` → `ship` → `land`. Chaque skill peut aussi s'appeler seul.
-- **Un bug :** `/fix`, puis `/review` → `/ship` → `/land`.
+- **Chaque fonctionnalité :** `/feature <nom>` crée son worktree et enchaîne tout : `grill` → `architect` (+ `spike` si besoin) → `build` → `review` → `verify` → `pr` → `land`. Chaque skill peut aussi s'appeler seul.
+- **Un bug :** `/fix`, puis `/review` → `/pr` → `/land`.
 - **Chaque session :** « où on en était ? » au début, `/remember` à la fin. Ou simplement `/feature <nom>`, qui reprend là où la fonctionnalité en est.
-- **De temps en temps :** `/tidy` pour garder `context/` juste, `/map` pour vérifier que `architecture.md` suit encore le code.
+- **De temps en temps :** `/tidy` pour garder `specs/` et `context/` justes, `/map` pour vérifier que l'architecture suit encore le code.

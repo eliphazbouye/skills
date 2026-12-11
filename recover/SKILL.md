@@ -1,6 +1,6 @@
 ---
 name: recover
-description: Diagnose why a long session has gone off the rails and apply the right correction. Stops the attempts, lists what was tried, re-establishes ground truth (including whether context/ itself is lying), gets a second opinion from a fresh subagent, and triages between four causes — polluted context, a wrong assumption, a real hidden bug, or a plan that can't work — each with its own cure. Saves the dead ends so the next session doesn't retry them, and fixes the source of a false premise. Use when attempts keep failing and you can't tell why, when `build` stops after repeated failures, or when the user says "we're spiraling", "this isn't working and I don't know why", "recover", "reset", "we're stuck", "on tourne en rond", "je comprends plus rien" — or on your own initiative when a third sound fix for the same problem has failed.
+description: Diagnose why a long session has gone off the rails and apply the right correction. Stops the attempts, lists what was tried, re-establishes ground truth (including whether specs/ or context/ itself is lying), gets a second opinion from a fresh subagent, and triages between four causes — polluted context, a wrong assumption, a real hidden bug, or a plan that can't work — each with its own cure. Saves the dead ends so the next session doesn't retry them, and fixes the source of a false premise. Use when attempts keep failing and you can't tell why, when `build` stops after repeated failures, or when the user says "we're spiraling", "this isn't working and I don't know why", "recover", "reset", "we're stuck", "on tourne en rond", "je comprends plus rien" — or on your own initiative when a third sound fix for the same problem has failed.
 ---
 
 # Recover
@@ -28,7 +28,7 @@ The diagnosis runs on facts, not on what the conversation believes. Get fresh re
 - **Re-read the relevant files from disk right now.** Not from memory of them — actually read them.
 - **Re-run the failing thing and read the real output**, not the remembered output.
 - **Check the environment** — the cheap, classic culprits: a stale build or cache, a container image not rebuilt after a dependency change, a dev server still running old code, the wrong runtime or dependency version, a missing or different environment variable, the edited file not being the one that runs (wrong path, wrong package in a monorepo, a compiled copy).
-- **Check what `context/` told the session.** The session was steered by `context/project/` (architecture, ADRs, lessons, memory's *Resume here*), the feature's `spec.md` and `build-plan.md`, and CLAUDE.md's commands. Check the claims the work relied on against the code and git as they are now.
+- **Check what `context/` told the session.** The session was steered by `specs/` (spec, architecture, conventions, ADRs), `context/` (lessons, memory's *Resume here*), the feature's card, use cases and `build-plan.md`, and CLAUDE.md's commands. Check the claims the work relied on against the code and git as they are now.
 - Note every place where fresh reality **disagrees** with what the conversation — or the context files — assert. Those disagreements are the strongest diagnostic signal you have.
 
 ## Get a second opinion
@@ -54,7 +54,7 @@ The conversation now contains stale or contradictory information stated as fact:
 
 **Correction — discard, don't reason.** More thinking on top of bad inputs produces more bad outputs.
 - Trust only what you just read from disk/output. Treat every earlier claim in the session as unverified.
-- If contradictions are pervasive, the cure is a fresh context: save the cold restatement into *Resume here* in `context/project/memory.md` (see *Save what the spiral taught*), then recommend the user `/clear` and say "where were we" — the `remember` skill's resume mode picks up from a clean state, nothing to paste.
+- If contradictions are pervasive, the cure is a fresh context: save the cold restatement into *Resume here* in `context/memory.md` (see *Save what the spiral taught*), then recommend the user `/clear` and say "where were we" — the `remember` skill's resume mode picks up from a clean state, nothing to paste.
 
 ### Mode B — Wrong assumption from earlier
 
@@ -66,7 +66,7 @@ Every fix has been locally sensible — each one *should* have worked — yet th
 - List the load-bearing assumptions the work has rested on: where this code is called from, how that API behaves, the shape of the data, which file/branch/env is actually live, that the thing you're editing is the thing that runs — **and what the context files said** (an ADR, `architecture.md`, a spec line, *Resume here*, a CLAUDE.md command).
 - Find the **earliest** one that was never directly verified against reality.
 - Verify *that one* against ground truth before touching anything else. Wrong premises are usually early and cheap to check once named.
-- **If the false premise came from `context/`, fix the source** — or the next session walks into the same trap. A stale *Resume here* or a wrong fact in memory → correct it now. A wrong or outdated ADR, spec or architecture claim → route it: `/architect` for a decision, `/map` for architecture drift, `/tidy` for the broader cleanup.
+- **If the false premise came from `specs/` or `context/`, fix the source** — or the next session walks into the same trap. A stale *Resume here* or a wrong fact in memory → correct it now. A wrong or outdated ADR, spec or architecture claim → route it: `/architect` for a decision, `/map` for architecture drift, `/tidy` for the broader cleanup.
 
 ### Mode C — Real hidden bug
 
@@ -104,10 +104,10 @@ Then ask with AskUserQuestion: "Apply the Mode X correction (Recommended)" / "I 
 
 Before moving on (or before the user clears the session), with a quick confirmation of what will be written:
 
-- **Dead ends** → add the attempt log's ruled-out approaches to *Dead ends* in `context/project/memory.md`, each with why it failed. This is what stops the next session from retrying them.
+- **Dead ends** → add the attempt log's ruled-out approaches to *Dead ends* in `context/memory.md`, each with why it failed. This is what stops the next session from retrying them.
 - **Resume here** → update it with the cold restatement and the agreed next step, so a `/clear` + resume starts clean.
 - **The source of a false premise** → corrected or routed (Mode B).
-- **A lesson, if the cause generalizes** — a mistake a future agent could make on a different feature ("rebuild the container after changing dependencies", "the ORM's `update` silently ignores unknown fields") → propose an entry in `context/project/lessons.md`, as the `review` skill does: stated as an instruction, with why and where it was seen. Only with the user's OK; a one-off bug is not a lesson.
+- **A lesson, if the cause generalizes** — a mistake a future agent could make on a different feature ("rebuild the container after changing dependencies", "the ORM's `update` silently ignores unknown fields") → propose an entry in `context/lessons.md`, as the `review` skill does: stated as an instruction, with why and where it was seen. Only with the user's OK; a one-off bug is not a lesson.
 
 ## The bar
 

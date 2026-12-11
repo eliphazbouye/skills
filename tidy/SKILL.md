@@ -1,90 +1,105 @@
 ---
 name: tidy
-description: Audit the project's context/ folder so it keeps telling the truth. Finds broken references (UC/AC/ADR/L ids that don't exist), ADR numbering problems, accepted ADRs the code no longer follows, stale or inconsistent build plans, briefs with overdue deferred items or a spec that drifted past their out-of-scope, lessons that are duplicated, already enforced or overdue for escalation, an oversized or stale memory.md, and CLAUDE.md commands that no longer exist. Reports a fix list grouped by file, applies only the fixes the user picks, and routes the rest to the skill that owns it. Never changes the code. Use every few weeks, before a large feature, when agents seem to follow outdated guidance, or whenever the user says "tidy", "clean up the context", "range le contexte", "is the context up to date", or "audit context".
+description: Audit the project's specs/ and context/ folders so they keep telling the truth. Runs a bundled checker for every Markdown link and heading anchor, cited ids (UC, AC, ADR, F, L) that don't exist, duplicate numbers and items missing from their index; then looks for what a script can't see — documents that contradict each other (spec vs use cases vs architecture vs conventions), stale names, Proposed ADRs waiting for review, accepted ADRs the code no longer follows, roadmap statuses that disagree with build plans, stale or inconsistent plans, briefs with overdue deferred items, real-looking secrets in examples, lessons that are duplicated or already enforced, an oversized memory.md, and CLAUDE.md commands that no longer exist. Reports a fix list grouped by file, applies only the fixes the user picks, and routes the rest to the skill that owns it. Never changes the code. Use after a large doc change, every few weeks, before a large feature, when agents seem to follow outdated guidance, or whenever the user says "tidy", "check the docs", "vérifie les liens", "clean up the context", "range le contexte", "les docs sont-elles à jour", or "audit specs".
 ---
 
 # Tidy
 
-The failure this prevents: `context/` is what every agent reads first, so when it's wrong, every agent is wrong in the same way. It rots quietly — a plan left `in-progress` for a feature shipped a month ago, an ADR the code stopped following, a lesson already caught by the linter still taking up attention, a memory file that grew to two hundred lines, a spec pointing at `ADR-0007` which doesn't exist. None of it shows up in a diff. This skill looks at the whole folder at once and finds it.
+The failure this prevents: `specs/` and `context/` are what every agent reads first, so when they're wrong, every agent is wrong in the same way. They rot quietly — a link to a section that was renamed, a use case citing `ADR-007` which doesn't exist, a spec saying comments are editable for an hour while the use case says a day, a plan left `in-progress` for a feature merged a month ago, a lesson already caught by the linter still taking up attention. None of it shows up in a diff. This skill looks at both folders at once and finds it.
 
-The goal is not to rewrite the documentation. The goal is **a context/ folder that's accurate, consistent and small — with every correction decided by the user.**
+The goal is not to rewrite the documentation. The goal is **specs that are accurate, consistent and linked, and a context/ that's small — with every correction decided by the user.**
 
 ## The rules
 
-1. **Report, then apply only what's picked.** Findings are a fix list. Mechanical fixes (a status line, a broken link, moving a lesson to *Enforced*) are applied only after the user picks them; anything that's a real decision is routed, not decided.
+1. **Report, then apply only what's picked.** Findings are a fix list. Mechanical fixes (a broken link, a status line, an index row, moving a lesson to *Enforced*) are applied only after the user picks them; anything that's a real decision is routed, not decided.
 2. **Accepted ADRs are never edited.** An ADR the code no longer follows is either code drift (a fix list for the code) or an outdated decision (a new ADR that supersedes it, via `/architect`). Only an ADR's *Status* line ever changes.
-3. **Never touch the code.** Code that breaks the context is reported with `file:line`; fixing it is `/build`'s job.
-4. **Route to the owner.** Each file has a skill that owns it — briefs go to `/scope`, architecture drift goes to `/map`, decisions to `/architect`, session state to `/remember`, UI patterns to `/imprint`. This skill finds problems across all of them; it doesn't take over their judgment.
+3. **Never touch the code.** Code that breaks the specs is reported with `file:line`; fixing it is `/build`'s job.
+4. **A contradiction is a question.** When two documents disagree, never pick one: show both, say which one the code follows if it's checkable, and route it to the owner.
+5. **Route to the owner.** The spec and briefs → `/grill`; architecture drift → `/map`; decisions, use cases and cards → `/architect`; session state → `/remember`; UI patterns → `/imprint`.
 
 ## Process
 
 ### 1. Inventory
 
-List everything under `context/`, plus `CLAUDE.md`, `CLAUDE.local.md`, and the ADR folder if it lives elsewhere (`context/README.md` says where). Note each feature folder and its plan's `Status:` and `Updated:` dates.
+List everything under `specs/` and `context/`, plus `CLAUDE.md`, `CLAUDE.local.md`, the root README, and the ADR folder if it lives elsewhere (`specs/README.md` or `context/README.md` says where). Note each feature folder with its card's *Status*, its plan's `Status:` and `Updated:`, and its row in the roadmap.
 
-### 2. Run the checks
+### 2. Run the checker
 
-**Structure**
-- Files in legacy locations (`context/memory.md`, `context/ui-registry.md` at the root) or outside the layout in `context/README.md`.
-- `CLAUDE.md` missing the context pointer, or pointing to paths that don't exist.
+From the repo root:
 
-**References**
-- Every `UC-n`, `AC-n`, `ADR-NNNN`, `L-NNN` and relative link cited in any context file resolves to something that exists.
-- ADR numbering: duplicates, and ADRs marked `Superseded by ADR-NNNN` whose successor doesn't exist or doesn't point back.
+```bash
+python3 <this skill>/scripts/check_specs.py [--stale OLD_NAME ...]
+```
 
-**ADRs vs code**
-- For each accepted ADR with a checkable claim ("all DB access goes through `src/db/`", "we use Zod for validation"), spot-check the code. For many ADRs, fan out read-only `Explore` subagents, a few ADRs each, returning violations with `file:line`.
-- Broader drift between `architecture.md` and the code is `/map`'s job (re-map) — suggest it rather than redoing it.
+It checks every Markdown file of `specs/`, `context/`, `README.md` and `CLAUDE.md` (other roots and `--specs DIR` / `--context DIR` for a project that keeps them elsewhere, `--json` for machine output), skipping code blocks and templates:
+
+- **link** — a relative link to a file that doesn't exist;
+- **anchor** — a `#section` that matches no heading of the target (GitHub's rules);
+- **id** — a cited `UC-nn`, `ADR-nnn`, `Fnn` or `L-nnn` that doesn't exist; an `AC-n` cited in a feature folder (or as `Fnn/AC-n` anywhere) not defined there as `**AC-n**`;
+- **dup** — two use cases, ADRs or features sharing a number;
+- **index** — an ADR missing from `decisions/README.md`, a feature from the roadmap or the features index, a use case from the features index;
+- **stale** — each `--stale` term still present. Pass the names you know changed (a renamed package, type, file or command — from the recent git log, or from what the user just renamed).
+
+Exit 0 means clean. Its findings are all **mechanical**.
+
+### 3. Read for what a script can't see
+
+**Consistency between documents**
+- The same rule stated in two places with different values (a time window, a limit, a status name, who may do what): spec vs use cases vs architecture vs conventions vs glossary.
+- A use case whose flow or errors contradict the spec's rules, or the architecture's API table.
+- A term used in a sense the glossary doesn't give, or defined twice.
+- The architecture's *Who may depend on what* vs the enforcement config, when the project has one (`.go-arch-lint.yml`, `.dependency-cruiser.js`, ArchUnit tests…).
+- Example data that looks real: passwords, tokens, keys, real-looking emails or names in request examples — replace with placeholders (`"<password>"`).
+
+**Decisions**
+- **Proposed** ADRs: list them, with their age — they wait for the user's review (route to `/architect`).
+- Superseded ADRs whose successor doesn't exist or doesn't point back.
+- Accepted ADRs vs code: for each checkable claim ("all DB access goes through `internal/db`"), spot-check the code. For many ADRs, fan out read-only `Explore` subagents, a few ADRs each, returning violations with `file:line`. Broader drift between the architecture and the code is `/map`'s job — suggest it.
 
 **Features**
-- Every step ticked but `Status:` not `done`, or `done` with unticked steps or open (`[ ]` or `[~]`) 🔴/🟡 review findings.
-- `in-progress` plans with no recent activity: compare `Updated:` and `git log` on the files the plan touches. Stale → abandoned, blocked, or finished without updating?
-- `done` plans with a `PR:` link — is the PR merged? (`gh pr view`, if available.) Merged but not `shipped` → route to `/land` to close the feature out.
-- *Acceptance run* stale (the code differs from its recorded HEAD, outside `context/`) on a plan about to ship; open `V` findings; `manual — pending` items.
-- `shipped` plans whose *Follow-up* success check date has passed — was it checked?
-- Specs whose acceptance criteria no plan step cites.
+- The roadmap's status, the card's *Status* and the plan's `Status:` disagree (✅ in the roadmap, `in-progress` in the plan…).
+- Every step ticked but `Status:` not `done`, or `done` with unticked steps or open (`[ ]` / `[~]`) 🔴/🟡 findings.
+- `in-progress` plans with no recent activity (compare `Updated:` with `git log` on the files the plan touches): abandoned, blocked, or finished without an update?
+- `done` plans with a `PR:` — merged (`gh pr view`)? Merged but not `shipped` → `/land` to close it out.
+- A stale *Acceptance run* on a plan about to ship; open `V` findings; `manual — pending` items.
+- `shipped` plans whose *Follow-up* date has passed — was it checked?
+- Acceptance criteria no plan step cites; use cases with no acceptance criterion.
 
-**Worktrees and branches** (`git worktree list`, `feat/*` / `fix/*` branches)
-- Worktrees whose branch is merged (or gone) — candidates for removal via `../feature/worktrees.md` → *Removing* (routed: `/land` or `/endurance`).
-- Prunable worktrees (`git worktree prune --dry-run`), branches with no worktree and no activity for weeks.
-- A `## Worktrees` recipe in CLAUDE.md whose files or commands no longer exist.
-- The shared state (`wt.py ports`, `wt.py mail list`): ports still assigned to features that are gone (`wt.py ports release <slug>`), messages about features long merged.
+**Spec and briefs** (written by `grill`)
+- Still `Status: draft` with no recent activity — resume with `/grill` or drop?
+- *Deferred* items past their *needed by* date; assumptions still *unverified* or *needs spike* while the feature is being built.
+- A use case, criterion or step that covers something marked **Out** — the scope changed (`/grill`) or the plan drifted (`/architect`).
 
-**Fix records** (`context/fixes/*.md`, written by `fix`)
-- Same status checks as build plans: `done` with open findings, a `PR:` merged but not `shipped`, records `in-progress` with no recent activity.
+**Worktrees and branches** (`git worktree list`, `feat/*` / `fix/*`)
+- Worktrees whose branch is merged or gone → removal via `../feature/worktrees.md` → *Removing* (routed: `/land` or `/endurance`).
+- Prunable worktrees (`git worktree prune --dry-run`), branches idle for weeks.
+- A `## Worktrees` recipe in CLAUDE.md whose files or commands no longer exist; ports still assigned to features that are gone (`wt.py ports`); mail about features long merged.
 
-**Briefs** (`brief.md`, written by `scope`)
-- Briefs still `Status: draft` with no recent activity — an interview left unfinished: resume with `/scope` or drop it?
-- *Deferred* items whose *needed by* date or step has passed and are still unanswered.
-- Assumptions still *unverified* or *needs spike* while the feature is already being built.
-- A spec, acceptance criterion or build step that covers something the brief marks **Out** — either the scope changed (update the brief, via `/scope`) or the plan drifted (via `/architect`).
-- A final brief with no spec or plan for a long time — still wanted?
+**Fix records** (`context/fixes/*.md`)
+- Same status checks as build plans.
 
-**Lessons** (`lessons.md`)
-- Duplicate or overlapping lessons.
-- Lessons already enforced: search the lint/type/test config for a rule that covers them → candidates for *Enforced*.
-- Lessons seen 3+ times, or born from a 🔴, still not escalated to a lint rule, test or CLAUDE.md rule.
+**Lessons** (`context/lessons.md`)
+- Duplicates or overlaps; lessons already enforced by a lint, type, test or architecture rule → *Enforced*; lessons seen 3+ times or born from a 🔴 and still not escalated.
 
-**Memory** (`memory.md`)
-- Over ~60 lines.
-- *Resume here* disagreeing with git (branch, uncommitted work, a feature since finished).
-- *Dead ends* whose problem is solved; entries that belong in another file (a decision that deserves an ADR, a convention that belongs in `architecture.md`).
+**Memory** (`context/memory.md`)
+- Over ~60 lines; *Resume here* disagreeing with git; dead ends whose problem is solved; entries that belong elsewhere (a decision → ADR, a rule → specs).
 
-**Commands**
-- The commands listed in `CLAUDE.md` still exist (scripts in `package.json`, `Makefile` targets, …). Don't run anything with side effects to check.
+**Structure and commands**
+- Files outside the layout in `specs/README.md` and `context/README.md`; the old layout (`context/project/`, `context/features/`) still present → migration with `/architect`.
+- `CLAUDE.md` missing the specs/context pointer, or listing commands that no longer exist (`package.json` scripts, `Makefile` targets…). Don't run anything with side effects to check.
 
-### 3. Report
+### 4. Report
 
-Present the fix list in the conversation, grouped by file, each finding marked:
+The fix list, grouped by file, each finding marked:
 
-- **Wrong** — says something false (a broken reference, an ADR the code violates, a status that lies).
-- **Stale** — was true, isn't current (an old *Resume here*, a finished plan still `in-progress`).
+- **Wrong** — says something false (a broken link or id, a contradiction, an ADR the code violates, a status that lies).
+- **Stale** — was true, isn't current (an old name, a finished plan still `in-progress`).
 - **Bloat** — true but costs attention for nothing (duplicates, enforced lessons still active, oversized memory).
 
-For each: the location, what's off, and the proposed fix — marked **mechanical** (this skill can apply it) or **routed** (which skill owns it, and why).
+For each: location, what's off, the proposed fix — **mechanical** (this skill applies it) or **routed** (which skill, and why).
 
-### 4. Apply what's picked
+### 5. Apply what's picked
 
-Ask with AskUserQuestion, multiSelect, one option per group of mechanical fixes (e.g. "Fix 4 broken references", "Mark 2 finished plans done", "Move 3 lessons to Enforced", "Trim memory.md to its essentials") — recommend the *Wrong* groups. Apply only those. For memory changes, show the entries to be removed first; never drop one silently.
+Ask with AskUserQuestion, multiSelect, one option per group of mechanical fixes ("Fix 6 broken links and anchors", "Add 2 features to the roadmap", "Mark 2 finished plans done", "Replace 3 example passwords with placeholders") — recommend the *Wrong* groups. Apply only those, then re-run the checker until it's clean for what was picked. For memory changes, show the entries to be removed first.
 
-End with the routed items as a short list of next steps — "`/map` to re-map `src/billing/`", "`/architect` to supersede ADR-0004", "`/build` to fix the 3 ADR violations" — and one line on what was changed.
+Commit what changed in `specs/` on its own (`docs(specs): tidy`), and in `context/` separately (`chore(context): tidy`), if the user commits. End with the routed items as next steps — "`/grill` to settle the edit window (spec says 1 h, UC-25 says 24 h)", "`/architect` to review 4 Proposed ADRs", "`/build` to fix 3 ADR violations" — and one line on what changed.

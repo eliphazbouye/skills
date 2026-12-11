@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """wt — mechanics for features built in parallel git worktrees.
 
-Used by the feature, endurance, ship, land, verify and review skills (see ../worktrees.md).
+Used by the feature, endurance, pr, land, verify and review skills (see ../worktrees.md).
 Subcommands:
   create <slug> [--fix] [--from REF] [--path DIR]   worktree + branch + assigned ports
   ports [list|release <slug>]                         the shared port registry
@@ -9,7 +9,8 @@ Subcommands:
   board [--json] [--gh]                               every feature in flight, with facts
   overlap                                             files / plans / ADR numbers shared between branches
   integrate [--test CMD] [BRANCH...]                  merge all active branches together in a scratch worktree
-  renumber <worktree> [--apply]                       ADR / lesson numbers colliding with the base
+  renumber <worktree> [--apply]                       ADR / use case / lesson numbers colliding with the base
+  next-id f|uc|adr                                    next free feature / use case / ADR number (base + branches in flight)
   mail post|read|list ...                             the message channel between workers
   event <slug> <stage> start|end|wait|resume|shipped [--note T]   the flow log (timing)
   metrics [SLUG] [--gh] [--markdown]                  lead time, time per stage, waits, rework, quality
@@ -101,8 +102,34 @@ def slug_of(branch):
 def kind_of(branch):
     return "fix" if branch and branch.startswith("fix/") else "feature"
 
-def plan_path(kind, slug):
-    return f"context/fixes/{slug}.md" if kind == "fix" else f"context/features/{slug}/build-plan.md"
+SPECS, FEATURES, DECISIONS = "specs", "specs/features", "specs/decisions"
+LESSONS = "context/lessons.md"
+RECORD_DIRS = ("specs/", "context/")   # records, not code: ignored by staleness, reported apart by overlap
+
+def tree_dirs(prefix, wt=None, branch=None, cwd=None):
+    """Directories under prefix (repo-relative), from a worktree on disk or from a branch."""
+    if wt:
+        root = os.path.join(wt, prefix)
+        out = []
+        for d, dirs, _ in os.walk(root):
+            out += [os.path.relpath(os.path.join(d, x), wt).replace(os.sep, "/") for x in dirs]
+        return out
+    r = subprocess.run(["git", "ls-tree", "-r", "-d", "--name-only", branch, "--", prefix],
+                       cwd=cwd, capture_output=True, text=True)
+    return [l for l in r.stdout.split("\n") if l] if r.returncode == 0 else []
+
+def feature_dir(slug, wt=None, branch=None, cwd=None):
+    """specs/features/[M<n>-…/]F<nn>-<name>/ whose folder name, lowercased, is the slug."""
+    for d in tree_dirs(FEATURES, wt, branch, cwd):
+        if os.path.basename(d).lower() == slug.lower():
+            return d
+    return None
+
+def plan_path(kind, slug, wt=None, branch=None, cwd=None):
+    if kind == "fix":
+        return f"context/fixes/{slug}.md"
+    d = feature_dir(slug, wt, branch, cwd)
+    return f"{d}/build-plan.md" if d else f"{FEATURES}/{slug}/build-plan.md"
 
 def read_file(rel, wt=None, branch=None, cwd=None):
     if wt:
@@ -166,13 +193,13 @@ def is_stale(wt, recorded, base=None):
     base = base or base_ref(wt)
     if not recorded or not git_ok("cat-file", "-e", f"{recorded}^{{commit}}", cwd=wt):
         return True, ["(recorded HEAD missing)"]
-    files = [f for f in git("diff", "--name-only", "-z", f"{base}...HEAD", "--", ".", ":!context/",
+    files = [f for f in git("diff", "--name-only", "-z", f"{base}...HEAD", "--", ".", ":!context/", ":!specs/",
                             cwd=wt).split("\0") if f]
     changed = []
     if files:
         changed = [f for f in git("diff", "--name-only", "-z", recorded, "HEAD", "--", *files,
                                   cwd=wt).split("\0") if f]
-    dirty = [l[3:] for l in git("status", "--porcelain", "--", ".", ":!context/", cwd=wt).split("\n")
+    dirty = [l[3:] for l in git("status", "--porcelain", "--", ".", ":!context/", ":!specs/", cwd=wt).split("\n")
              if l and not l[3:].startswith(".endurance-worker")]
     return bool(changed or dirty), changed + [f"(uncommitted) {d}" for d in dirty]
 
@@ -181,8 +208,8 @@ def stage_of(kind, brief, plan, wt, pr_state=None):
     if kind == "fix" and plan is None:
         return "fix"
     if kind == "feature":
-        if plan is None and brief is None: return "scope"
-        if brief is not None and "Status:** draft" in brief and plan is None: return "scope (resume)"
+        if plan is None and brief is None: return "grill"
+        if brief is not None and "Status:** draft" in brief and plan is None: return "grill (resume)"
         if plan is None: return "architect"
     p = plan
     if p["status"] == "shipped": return "shipped"
@@ -198,7 +225,7 @@ def stage_of(kind, brief, plan, wt, pr_state=None):
         vstale = (not p["run_head"] or p["unconfirmed_V"] or p["manual_pending"] or p["run_failed"]
                   or is_stale(wt, p["run_head"])[0])
         if vstale: return "verify"
-    return "ship"
+    return "pr"
 
 def owner(branch, base, cwd=None):
     out = git("log", "--format=%an", f"{base}..{branch}", cwd=cwd, check=False)
@@ -221,8 +248,9 @@ def collect(use_gh=False, cwd=None):
         kind, slug = kind_of(br), slug_of(br)
         w = wts.get(br)
         wt = w["path"] if w else None
-        brief = None if kind == "fix" else read_file(f"context/features/{slug}/brief.md", wt, br, cwd)
-        plan_md = read_file(plan_path(kind, slug), wt, br, cwd)
+        fdir = None if kind == "fix" else feature_dir(slug, wt, br, cwd)
+        brief = read_file(f"{fdir}/brief.md", wt, br, cwd) if fdir else None
+        plan_md = read_file(plan_path(kind, slug, wt, br, cwd), wt, br, cwd)
         plan = parse_plan(plan_md)
         prs = pr_state(plan["pr"]) if (use_gh and plan and plan["pr"] and plan["pr"] != "—") else None
         dirty = len([l for l in git("status", "--porcelain", cwd=wt).split("\n") if l]) if wt else 0
@@ -387,9 +415,20 @@ def branch_files(br, base, wt=None):
                   if l and not l[3:].startswith(".endurance-worker")}
     return files
 
-def added_adrs(br, base, adr_dir="context/project/adr"):
-    out = git("diff", "--name-only", "--diff-filter=A", f"{base}...{br}", "--", adr_dir, check=False)
-    return {os.path.basename(f)[:4]: f for f in out.split("\n") if re.match(r".*/\d{4}-", f)}
+ADR_RE = re.compile(r"^ADR-(\d+)-.*\.md$")
+UC_RE = re.compile(r"^UC-(\d+)-.*\.md$")
+
+def added_numbered(br, base, prefix, rx, cwd=None):
+    """{number: path} of files matching rx that branch br added under prefix since base."""
+    out = git("diff", "--name-only", "--diff-filter=A", f"{base}...{br}", "--", prefix, cwd=cwd, check=False)
+    found = {}
+    for f in out.split("\n"):
+        m = rx.match(os.path.basename(f)) if f else None
+        if m: found[int(m.group(1))] = f
+    return found
+
+def added_adrs(br, base, adr_dir=DECISIONS):
+    return added_numbered(br, base, adr_dir, ADR_RE)
 
 def cmd_overlap(a):
     data = collect()
@@ -397,31 +436,35 @@ def cmd_overlap(a):
     feats = [f for f in data["features"] if f["stage"] != "shipped"]
     info = {}
     for f in feats:
-        plan = parse_plan(read_file(plan_path(f["kind"], f["slug"]), f["worktree"], f["branch"]))
+        plan = parse_plan(read_file(plan_path(f["kind"], f["slug"], f["worktree"], f["branch"]),
+                                    f["worktree"], f["branch"]))
         own_base = parent_of(f["branch"], base)
         info[f["slug"]] = {"actual": branch_files(f["branch"], own_base, f["worktree"]) - {""},
                            "planned": set(plan["planned_files"]) if plan else set(),
-                           "adrs": added_adrs(f["branch"], own_base)}
+                           "adrs": added_adrs(f["branch"], own_base),
+                           "ucs": added_numbered(f["branch"], own_base, FEATURES, UC_RE)}
     found = False
     names = list(info)
     for i, x in enumerate(names):
         for y in names[i + 1:]:
             X, Y = info[x], info[y]
             both = sorted((X["actual"] & Y["actual"]) - {""})
-            ctx = [p for p in both if p.startswith("context/")]
-            code = [p for p in both if not p.startswith("context/")]
+            ctx = [p for p in both if p.startswith(RECORD_DIRS)]
+            code = [p for p in both if not p.startswith(RECORD_DIRS)]
             planned = sorted(((X["planned"] | X["actual"]) & (Y["planned"] | Y["actual"]))
                              - set(both) - {""})
-            planned = [p for p in planned if not p.startswith("context/") or p.endswith("architecture.md")]
+            planned = [p for p in planned if not p.startswith(RECORD_DIRS) or p.endswith("architecture.md")]
             adr = sorted(set(X["adrs"]) & set(Y["adrs"]))
-            if not (code or ctx or planned or adr):
+            uc = sorted(set(X["ucs"]) & set(Y["ucs"]))
+            if not (code or ctx or planned or adr or uc):
                 continue
             found = True
             print(f"{x} ↔ {y}")
             if code: print("  both changed:   " + ", ".join(code))
-            if ctx: print("  both changed (context, usually additive): " + ", ".join(ctx))
+            if ctx: print("  both changed (specs/context, usually additive): " + ", ".join(ctx))
             if planned: print("  planned overlap: " + ", ".join(planned))
-            if adr: print("  same new ADR number: " + ", ".join(f"{n} ({X['adrs'][n]} / {Y['adrs'][n]})" for n in adr))
+            if adr: print("  same new ADR number: " + ", ".join(f"ADR-{n:03d} ({X['adrs'][n]} / {Y['adrs'][n]})" for n in adr))
+            if uc: print("  same new use case number: " + ", ".join(f"UC-{n:02d} ({X['ucs'][n]} / {Y['ucs'][n]})" for n in uc))
     if not found:
         print("no overlap between active branches")
 
@@ -463,35 +506,41 @@ def cmd_integrate(a):
 def lesson_ids(md):
     return {m.group(1): m.group(0) for m in re.finditer(r"^### (L-\d{3,})\b.*$", md or "", re.M)}
 
+def numbers_in(prefix, rx, wt=None, ref=None, cwd=None):
+    """Numbers of files matching rx under prefix, on disk in wt or in the tree of ref."""
+    if wt:
+        root = os.path.join(wt, prefix)
+        names = [f for _, _, fs in os.walk(root) for f in fs] if os.path.isdir(root) else []
+    else:
+        names = [os.path.basename(f) for f in
+                 git("ls-tree", "-r", "--name-only", ref, "--", prefix, cwd=cwd, check=False).split("\n") if f]
+    return {int(m.group(1)) for m in (rx.match(n) for n in names) if m}
+
 def cmd_renumber(a):
     wt = os.path.abspath(a.worktree)
     fetch(wt)
     base = base_ref(wt)
-    adr_dir = "context/project/adr"
+    adr_dir = DECISIONS
     readme = read_file("context/README.md", wt)
     m = re.search(r"ADR location:\s*`([^`]+)`", strip_comments(readme or ""))
     if m: adr_dir = m.group(1).rstrip("/")
-    base_adrs = [f for f in git("ls-tree", "--name-only", f"{base}:{adr_dir}", cwd=wt, check=False).split("\n") if f]
-    base_nums = {f[:4] for f in base_adrs if re.match(r"\d{4}-", f)}
-    here = [f for f in os.listdir(os.path.join(wt, adr_dir))] if os.path.isdir(os.path.join(wt, adr_dir)) else []
-    all_nums = base_nums | {f[:4] for f in here if re.match(r"\d{4}-", f)}
-    mine = sorted(added_adrs("HEAD", base, adr_dir).values())
     added_files = set(f for f in git("diff", "--name-only", "--diff-filter=A", f"{base}...HEAD", cwd=wt).split("\n") if f)
     touched = set(f for f in git("diff", "--name-only", f"{base}...HEAD", cwd=wt).split("\n") if f)
     plan = []  # (kind, old_id, new_id, old_path, new_path)
-    nxt = max([int(n) for n in all_nums] or [0]) + 1
-    for path in mine:
-        num = os.path.basename(path)[:4]
-        if num in base_nums:
-            new = f"{nxt:04d}"; nxt += 1
-            plan.append(("adr", f"ADR-{num}", f"ADR-{new}", path,
-                         os.path.join(os.path.dirname(path), new + os.path.basename(path)[4:])))
-    lessons_rel = "context/project/lessons.md"
+    for kind, prefix, rx in (("adr", adr_dir, ADR_RE), ("uc", FEATURES, UC_RE)):
+        base_nums = numbers_in(prefix, rx, ref=base, cwd=wt)
+        nxt = max(base_nums | numbers_in(prefix, rx, wt=wt) or {0}) + 1
+        for num, path in sorted(added_numbered("HEAD", base, prefix, rx, cwd=wt).items()):
+            if num not in base_nums:
+                continue
+            name = os.path.basename(path)
+            old_id = re.match(r"^((?:ADR|UC)-\d+)", name).group(1)
+            label, digits = old_id.split("-")
+            new_id = f"{label}-{nxt:0{len(digits)}d}"; nxt += 1
+            plan.append((kind, old_id, new_id, path, os.path.join(os.path.dirname(path), new_id + name[len(old_id):])))
+    lessons_rel = LESSONS
     here_l = lesson_ids(read_file(lessons_rel, wt))
     base_l = lesson_ids(read_file(lessons_rel, branch=base, cwd=wt))
-    counts = {}
-    for m2 in re.finditer(r"^### (L-\d{3,})\b", read_file(lessons_rel, wt) or "", re.M):
-        counts[m2.group(1)] = counts.get(m2.group(1), 0) + 1
     base_headings = set(base_l.values())
     lnext = max([int(k[2:]) for k in list(here_l) + list(base_l)] or [0]) + 1
     lesson_moves = []
@@ -508,7 +557,7 @@ def cmd_renumber(a):
     # references
     auto, manual = [], []
     for kind, old, new, op, np_ in plan:
-        stem_old = os.path.basename(op)[:-3] if kind == "adr" else None
+        stem_old = os.path.basename(op)[:-3] if kind in ("adr", "uc") else None
         for f in sorted(touched | {op}):
             p = os.path.join(wt, f)
             if not os.path.isfile(p) or f == lessons_rel and kind == "lesson":
@@ -527,25 +576,26 @@ def cmd_renumber(a):
         print("references rewritten automatically (files this branch added, or links to the renamed file):")
         for f, i, *_ in auto: print(f"  {f}:{i}")
     if manual:
-        print("CHECK BY HAND — files this branch modified but didn't create (the id may be the base's):")
+        print("CHECK BY HAND — files this branch modified but didn't create (the id may be the base's),"
+              " including the indexes (decisions/README.md, features/README.md):")
         for f, i, line in manual: print(f"  {f}:{i}: {line[:120]}")
     if not a.apply:
         print("(dry run — add --apply to rename files and rewrite the automatic references)")
         return
     for kind, old, new, op, np_ in plan:
-        if kind == "adr":
+        if kind in ("adr", "uc"):
             git("mv", op, np_, cwd=wt)
     by_file = {}
     for f, i, kind, old, new, stem_old in auto:
         by_file.setdefault(f, []).append((i, kind, old, new, stem_old))
-    ren = {op: np_ for k, o, n, op, np_ in plan if k == "adr"}
+    ren = {op: np_ for k, o, n, op, np_ in plan if k in ("adr", "uc")}
     for f, hits in by_file.items():
         p = os.path.join(wt, ren.get(f, f))
         lines = open(p, encoding="utf-8").read().split("\n")
         for i, kind, old, new, stem_old in hits:
             line = lines[i - 1]
             if stem_old and stem_old in line:
-                line = line.replace(stem_old, new[4:] + stem_old[4:])
+                line = line.replace(stem_old, new + stem_old[len(old):])
             line = re.sub(rf"\b{re.escape(old)}\b", new, line)
             lines[i - 1] = line
         open(p, "w", encoding="utf-8").write("\n".join(lines))
@@ -555,7 +605,26 @@ def cmd_renumber(a):
         for old, new, heading in lesson_moves:
             txt = txt.replace(heading, heading.replace(old, new, 1), 1)
         open(p, "w", encoding="utf-8").write(txt)
-    print("applied — review the diff, then commit it on its own (chore(context): renumber …)")
+    print("applied — review the diff, then commit it on its own (docs(specs): renumber …)")
+
+def cmd_next_id(a):
+    """Next free number across the base, every feat/ and fix/ branch, and this worktree on disk."""
+    cwd = os.getcwd()
+    top = git("rev-parse", "--show-toplevel", cwd=cwd)
+    refs = [base_ref(cwd)] + feature_branches(cwd)
+    if a.kind == "f":
+        frx = re.compile(r"^F(\d+)-")
+        nums = set()
+        for ref in refs:
+            nums |= {int(m.group(1)) for m in (frx.match(os.path.basename(d)) for d in tree_dirs(FEATURES, branch=ref, cwd=cwd)) if m}
+        nums |= {int(m.group(1)) for m in (frx.match(os.path.basename(d)) for d in tree_dirs(FEATURES, wt=top)) if m}
+        print(f"F{max(nums or {0}) + 1:02d}")
+        return
+    prefix, rx, label, width = (FEATURES, UC_RE, "UC", 2) if a.kind == "uc" else (DECISIONS, ADR_RE, "ADR", 3)
+    nums = numbers_in(prefix, rx, wt=top)
+    for ref in refs:
+        nums |= numbers_in(prefix, rx, ref=ref, cwd=cwd)
+    print(f"{label}-{max(nums or {0}) + 1:0{width}d}")
 
 def cmd_mail(a):
     if a.action == "post":
@@ -642,7 +711,7 @@ def quality_of(slug, kind="feature", cwd=None):
     br = f"{'fix' if kind == 'fix' else 'feat'}/{slug}"
     md = None
     for ref in (br, base):
-        md = read_file(plan_path(kind, slug), branch=ref, cwd=cwd)
+        md = read_file(plan_path(kind, slug, branch=ref, cwd=cwd), branch=ref, cwd=cwd)
         if md: break
     txt = strip_comments(md or "")
     rounds = re.findall(r"Last review: round (\d+)", md or "")
@@ -651,7 +720,7 @@ def quality_of(slug, kind="feature", cwd=None):
     fixes = git("ls-tree", "--name-only", f"{base}:context/fixes", cwd=cwd, check=False).split("\n")
     for f in [f for f in fixes if f.endswith(".md")]:
         rec = read_file(f"context/fixes/{f}", branch=base, cwd=cwd) or ""
-        if f"context/features/{slug}/" in rec:
+        if re.search(rf"/{re.escape(slug)}/", rec, re.I):   # the fix record links the feature folder
             later_fixes += 1
     return {"review_rounds": int(rounds[-1]) if rounds else 0, "verify_runs": int(runs[-1]) if runs else 0,
             "red_findings": len(re.findall(r"\*\*R\d+-\d+\*\*\s*🔴", txt)),
@@ -665,7 +734,7 @@ def cmd_metrics(a):
     if not flows:
         print("no flow events yet — stages log them with: wt.py event <slug> <stage> start|end|wait|resume|shipped")
         return
-    order = ["scope", "architect", "build", "review", "verify", "ship", "land", "fix", "sync"]
+    order = ["grill", "scope", "architect", "build", "review", "verify", "pr", "ship", "land", "fix", "sync"]  # scope/ship: older logs
     for f in flows:
         q = quality_of(f["slug"])
         state = "in progress" if f["in_progress"] else "shipped"
@@ -734,6 +803,7 @@ def main():
     c.add_argument("--keep", action="store_true"); c.set_defaults(fn=cmd_integrate)
     c = sp.add_parser("renumber"); c.add_argument("worktree"); c.add_argument("--apply", action="store_true")
     c.set_defaults(fn=cmd_renumber)
+    c = sp.add_parser("next-id"); c.add_argument("kind", choices=["f", "uc", "adr"]); c.set_defaults(fn=cmd_next_id)
     c = sp.add_parser("mail"); msp = c.add_subparsers(dest="action", required=True)
     p = msp.add_parser("post"); p.add_argument("--from", dest="sender", required=True)
     p.add_argument("--to", required=True, help="a slug, or 'all'")
